@@ -195,8 +195,8 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   linked into the UI-test target by project.yml –; skipped on an iPhone, the phone's tours do not
   run on an iPad – they tap the tab bar): across and upright (`XCUIDevice.orientation`), light and dark (`<APP>_APPEARANCE`), and a narrow window
   (`MATPHOTO_NARROW=1` / `MATDO_NARROW=1` / `MATPAPER_NARROW=1`, DEBUG: the horizontal size class compact – XCUITest cannot make Slide Over).
-  XCUIScreen gives a device held across as the upright panel: `upright` turns the picture before it is written. `scripts/ipad-shots.sh <app> <folder>
-  <names…>` makes JPEGs (≤ 1400 px, sips on the Mac) in `docs/images/ipad/` – never one with the address of a server (no settings, no sign-in).
+  XCUIScreen gives a device held across as the upright panel: `upright` turns the picture before it is written. `scripts/ipad-shots.sh <folder>
+  <names…>` makes JPEGs (≤ 1400 px, sips on the Mac) in `../docs/images/ipad/` – never one with the address of a server (no settings, no sign-in).
 - **MatDo**: `scripts/mac.sh test|screenshots|run|archive`
   (`TEST_ONLY=<class>` runs one class of the unit tests). Its own simulator on the Mac mini: "MatDo iPhone 18 Pro Max"
   (`SIM_UDID=DF678547-21C8-433A-894E-191D9E3EF725`); a worktree builds in `MAC_DIR=Development/MatDoMobile-<name>/ios`. DEBUG hooks (`Shared/Account.swift`):
