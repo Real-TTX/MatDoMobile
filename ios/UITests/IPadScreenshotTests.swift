@@ -29,6 +29,83 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         shot(app, "ipad-30-narrow")
     }
 
+    /// Drag and drop (`TaskDrag`): a task of Heute onto a project of the sidebar, then a task of a project's list onto another section, a long press
+    /// that only opens the menu (the list takes taps again), a card of the board onto a card of another column. While the task is
+    /// held over its target the test writes `<SCREENSHOT_DIR>/<name>.hold` – a screenshot of the simulator taken from outside then shows the target lit
+    /// (XCUITest itself waits until the gesture is over).
+    func test4Drag() throws {
+        let app = launchDemo("light")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let bike = app.staticTexts["Fahrrad reparieren"].firstMatch
+        expect(bike, in: app, "ipad-12-drag", timeout: 30)
+        sleep(1)
+
+        // onto "Arbeit" of the sidebar: it moves into that project
+        let work = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'sidebar.project' AND label CONTAINS 'Arbeit'")).firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 5), "the project in the sidebar")
+        hold("ipad-12-drag-sidebar")
+        bike.press(forDuration: 1.2, thenDragTo: work, withVelocity: .slow, thenHoldForDuration: 5)
+        sleep(1)
+        work.tap()
+        XCTAssertTrue(app.navigationBars["Arbeit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Fahrrad reparieren"].waitForExistence(timeout: 5), "dropped onto Arbeit: the task is in it")
+
+        // a project's list: from Planung onto a task of Draußen – into that section, before that task
+        let home = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'sidebar.project' AND label CONTAINS 'Haus und Garten'")).firstMatch
+        home.tap()
+        let shed = app.staticTexts["Gartenhaus streichen"].firstMatch
+        let hedge = app.staticTexts["Hecke schneiden"].firstMatch
+        XCTAssertTrue(shed.waitForExistence(timeout: 5))
+        XCTAssertTrue(hedge.exists)
+        let outside = app.staticTexts["Draußen"].firstMatch
+        XCTAssertLessThan(shed.frame.minY, outside.frame.minY, "Gartenhaus streichen is in Planung, above Draußen")
+        sleep(1)
+        hold("ipad-13-drag-section")
+        shed.press(forDuration: 1.2, thenDragTo: hedge, withVelocity: .default, thenHoldForDuration: 5)
+        sleep(2)
+        XCTAssertGreaterThan(shed.frame.minY, outside.frame.minY, "dropped onto Hecke schneiden: Gartenhaus streichen is in Draußen")
+        XCTAssertLessThan(shed.frame.minY, hedge.frame.minY, "before Hecke schneiden (the manual order)")
+        shot(app, "ipad-14-dropped-section")
+
+        // a long press without a drag (the menu) leaves nothing of a drag over the list: a tap still opens a task
+        hedge.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["Bearbeiten"].firstMatch.waitForExistence(timeout: 5), "the menu of the task")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.95)).tap()
+        XCTAssertTrue(app.buttons["Bearbeiten"].firstMatch.waitForNonExistence(timeout: 5), "the menu closes")
+        sleep(2)
+        hedge.tap()
+        XCTAssertTrue(app.buttons["saveTask"].waitForExistence(timeout: 5), "a tap opens the task")
+        app.buttons["cancelTask"].firstMatch.tap()
+
+        // the board: a card onto a card of another column goes into that section, before it
+        let menu = app.buttons["viewMenu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        app.buttons["Kanban"].firstMatch.tap()
+        XCTAssertTrue(item(app, "board").waitForExistence(timeout: 5))
+        let card = { (title: String) in
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'boardCard' AND label CONTAINS %@", title)).firstMatch
+        }
+        let bin = card("Müll rausbringen")
+        let fence = card("Angebote für Zaun einholen")
+        XCTAssertTrue(bin.waitForExistence(timeout: 5))
+        sleep(1)
+        hold("ipad-18-drag-board")
+        bin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.2, thenDragTo: fence.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 5)
+        sleep(2)
+        XCTAssertEqual(bin.frame.midX, fence.frame.midX, accuracy: 40, "in the column of Planung")
+        XCTAssertLessThan(bin.frame.minY, fence.frame.minY, "before the card it was dropped on")
+        shot(app, "ipad-15-dropped-board")
+    }
+
+    /// The sign for a screenshot taken from outside while a drag holds still (`xcrun simctl io <udid> screenshot` on the Mac).
+    private func hold(_ name: String) {
+        guard let folder = environment["SCREENSHOT_DIR"], !folder.isEmpty else { return }
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: folder + "/" + name + ".hold", contents: Data())
+    }
+
     private func tour(_ look: String) {
         let app = launchDemo(look)
         XCUIDevice.shared.orientation = .landscapeLeft

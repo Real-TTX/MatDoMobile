@@ -18,6 +18,22 @@
 			<string>%lld Aufgaben</string>
 		</dict>
 	</dict>
+	<key>with %lld sub-tasks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>mit %lld Unteraufgabe</string>
+			<key>other</key>
+			<string>mit %lld Unteraufgaben</string>
+		</dict>
+	</dict>
 	<key>Offline – %lld changes wait on this iPhone.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

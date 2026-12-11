@@ -34,7 +34,7 @@ comment, features `teamAdmin`, `rotation`, `reorder` in `me` (MatDo `docs/APP-AP
 | History of check-offs (who, when, for which date, next) | ✓ | ✓ | ✓ | task page "Verlauf", Erledigt (by whom in MatDo lists) |
 | Reopen the newest check-off | ✓ | ✓ | ✓ | |
 | Swipe: complete / schedule / delete; long-press menu | ✓ | ✓ | ✓ | |
-| Drag & drop order | ✓ | – | ✓ | project menu › "Aufgaben sortieren" (each part, sub-tasks go along); MatDo `tasks/reorder` |
+| Drag & drop order | ✓ | – | ✓ | project menu › "Aufgaben sortieren" (each part, sub-tasks go along); on the iPad also by dragging a row (into another section, onto a day of Demnächst/Heute, onto the sidebar – the targets light up, 11.12.2026); MatDo `tasks/reorder` |
 | Heute with overdue and "Verschieben" (the sheet of the swipe for all of them) | ✓ | ✓ | ✓ | |
 | Demnächst (14 days) | ✓ | ✓ | ✓ | |
 | Counts in the menu (Heute red when overdue, Eingang, projects) | ✓ | projects only | ✓ | tab badges Heute and Eingang |

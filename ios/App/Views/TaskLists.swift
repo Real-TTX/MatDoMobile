@@ -37,6 +37,7 @@ struct TaskListPage<Content: View>: View {
             content()
         }
         .listStyle(.insetGrouped)
+        .modifier(ListDropZone(store: store))
         .overlay {
             if isEmpty && !(store.isSyncing && store.lastSync == nil) {
                 ContentUnavailableView {
@@ -71,12 +72,14 @@ struct TaskListPage<Content: View>: View {
     }
 }
 
-/// A task and its open sub-tasks as rows (indented; folded ones hidden).
+/// A task and its open sub-tasks as rows (indented; folded ones hidden). With a group (wide) its rows take a task dropped on them (`ListDropTarget`):
+/// onto a task = before it, onto a sub-task = after its family.
 struct TaskTree: View {
     let store: ListStore
     let tasks: [DoTask]
     var showProject = false
     @Binding var folded: Set<String>
+    var group: DropGroup?
 
     var body: some View {
         ForEach(rows, id: \.task.id) { row in
@@ -86,22 +89,25 @@ struct TaskTree: View {
                     if folded.contains(row.task.id) { folded.remove(row.task.id) } else { folded.insert(row.task.id) }
                 }
             }))
+            .modifier(ListDropTarget(store: store, group: group, before: row.before, spot: row.task.id, showsLine: row.depth == 0))
         }
     }
 
-    private var rows: [(task: DoTask, depth: Int, children: Int)] {
-        var out: [(DoTask, Int, Int)] = []
-        func walk(_ list: [DoTask], _ depth: Int) {
+    private var rows: [(task: DoTask, depth: Int, children: Int, before: String?)] {
+        var out: [(DoTask, Int, Int, String?)] = []
+        func walk(_ list: [DoTask], _ depth: Int, _ next: String?) {
             for task in list {
                 let children = store.index.children[task.id] ?? []
-                out.append((task, depth, children.count))
+                out.append((task, depth, children.count, depth == 0 ? task.id : next))
                 if !folded.contains(task.id) && depth < 8 {
-                    walk(children, depth + 1)
+                    walk(children, depth + 1, next)
                 }
             }
         }
 
-        walk(tasks, 0)
+        for (index, task) in tasks.enumerated() {
+            walk([task], 0, index + 1 < tasks.count ? tasks[index + 1].id : nil)
+        }
         return out
     }
 }
@@ -141,8 +147,15 @@ struct TodayView: View {
             }
 
             if !todays.isEmpty {
-                Section(DayText.heading(today)) {
-                    ForEach(todays) { TaskRow(store: store, task: $0) }
+                let group = DropGroup(kind: .day(today))
+                Section {
+                    ForEach(todays) { task in
+                        TaskRow(store: store, task: task)
+                            .modifier(ListDropTarget(store: store, group: group, before: nil, spot: task.id))
+                    }
+                } header: {
+                    Text(DayText.heading(today))
+                        .modifier(ListDropTarget(store: store, group: group, before: nil))
                 }
             }
 
@@ -190,12 +203,19 @@ struct UpcomingView: View {
                 let day = today.adding(days: offset)
                 let list = tasks.filter { $0.dueDate == day }
                 if !list.isEmpty {
+                    // a task dropped onto a day takes it (its time and repetition stay)
+                    let group = DropGroup(kind: .day(day))
                     Section {
-                        ForEach(list) { TaskRow(store: store, task: $0) }
+                        ForEach(list) { task in
+                            TaskRow(store: store, task: task)
+                                .modifier(ListDropTarget(store: store, group: group, before: nil, spot: task.id))
+                        }
                         AddInSectionRow(defaults: QuickDefaults(dueDate: day))
+                            .modifier(ListDropTarget(store: store, group: group, before: nil, spot: "add"))
                     } header: {
                         Text(offset == 0 ? String(localized: "Today") + " · " + DayText.heading(day)
                              : offset == 1 ? String(localized: "Tomorrow") + " · " + DayText.heading(day) : DayText.heading(day))
+                            .modifier(ListDropTarget(store: store, group: group, before: nil))
                     }
                 }
             }
@@ -288,17 +308,22 @@ struct ProjectTasksView: View {
                 }
             } else {
             if !loose.isEmpty {
+                let shown = view.sorted(loose)
                 Section {
-                    TaskTree(store: store, tasks: view.sorted(loose), folded: $folded)
+                    TaskTree(store: store, tasks: shown, folded: $folded, group: dropGroup(nil, shown))
                 }
             }
 
             ForEach(sections) { section in
                 let list = top.filter { $0.sectionId == section.id }
+                let shown = view.sorted(list)
+                let group = dropGroup(section.id, shown)
                 Section {
-                    TaskTree(store: store, tasks: view.sorted(list), folded: $folded)
+                    TaskTree(store: store, tasks: shown, folded: $folded, group: group)
                     AddInSectionRow(defaults: QuickDefaults(projectId: projectID, sectionId: section.id))
+                        .modifier(ListDropTarget(store: store, group: group, before: nil, spot: "add"))
                 } header: {
+                    // under another section's heading = into that section (at its top)
                     HStack {
                         Text(section.name)
                         Text("\(list.count)")
@@ -313,6 +338,7 @@ struct ProjectTasksView: View {
                         }
                         .accessibilityLabel(String(localized: "Section menu"))
                     }
+                    .modifier(ListDropTarget(store: store, group: group, before: shown.first?.id))
                 }
             }
 
@@ -439,6 +465,11 @@ private struct ReorderRow: View {
 }
 
 extension ProjectTasksView {
+    /// A part of the project (its tasks without a section, a section) as the group of a drop: its tasks as shown, the manual order.
+    fileprivate func dropGroup(_ section: String?, _ shown: [DoTask]) -> DropGroup {
+        DropGroup(kind: .section(project: projectID, section: section), members: shown.map(\.id), manual: view.sort == .manual)
+    }
+
     /// The new order of one part of the project: MatDo `tasks/reorder`, a list on this iPhone its records.
     fileprivate func move(_ list: [DoTask], _ from: IndexSet, _ to: Int) {
         var ids = list.map(\.id)

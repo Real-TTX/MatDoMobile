@@ -65,7 +65,9 @@ right there), "Add task" in Control Center, and Siri: "Aufgabe zu MatDo hinzufü
 
 **On the iPad** the tabs become a sidebar as in Reminders: Heute, Demnächst and Eingang with their numbers, Suche, the projects, labels and filters
 (each folds), Erledigt, the settings; the lists of the account at the top. A task opens in a column at the right, beside the list, a board or a
-calendar – which keep the whole width while none is open. A task dragged onto a project, a label, Heute or Eingang of the sidebar goes there. The
+calendar – which keep the whole width while none is open. Drag and drop as ThixDo's: the task in the hand is a straight card, the place it left fades, and what would take it lights up – a project, a label,
+Heute or Eingang of the sidebar, another section or day of a list (the line shows where it lands in the order), a column of the board, a day of the
+calendar; what would change nothing takes no drop. The
 calendar's month shows the titles of the tasks in its days with the chosen day beside it. A keyboard: ⌘N a new task (with the defaults of the page),
 ⌘F the search, ⌘1–⌘5 Heute, Demnächst, Eingang, Projekte, Suche. The task widget also comes extra large.
 
@@ -76,6 +78,10 @@ calendar's month shows the titles of the tasks in its days with the chosen day b
 <p align="center">
   <img src="docs/images/ipad/matdo-07-board-across-dark.jpg" width="400" alt="A project as a board, dark">
   <img src="docs/images/ipad/matdo-05-quick-add-across-light.jpg" width="400" alt="⌘N: the quick add">
+</p>
+<p align="center">
+  <img src="docs/images/ipad/matdo-16-drag-sidebar-across-light.jpg" width="400" alt="A task dragged onto a project of the sidebar: the row lights up">
+  <img src="docs/images/ipad/matdo-17-drag-section-across-light.jpg" width="400" alt="A task dragged into another section: the section lights up, the line where it lands">
 </p>
 <p align="center">
   <img src="docs/images/ipad/matdo-03-task-upright-dark.jpg" width="190" alt="Upright: the task over the list, dark">

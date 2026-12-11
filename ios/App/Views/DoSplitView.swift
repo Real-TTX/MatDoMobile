@@ -115,10 +115,10 @@ struct DoSidebar: View {
         List(selection: $page) {
             Section {
                 row("Today", "star", .today, "sidebar.today", badge: dueCount)
-                    .dropDestination(for: String.self) { ids, _ in SidebarDrop.take(ids, onto: .today, in: store) }
+                    .modifier(SidebarDropTarget(page: .today, store: store))
                 row("Upcoming", "calendar", .upcoming, "sidebar.upcoming")
                 row("Inbox", "tray", .inbox, "sidebar.inbox", badge: inboxCount)
-                    .dropDestination(for: String.self) { ids, _ in SidebarDrop.take(ids, onto: .inbox, in: store) }
+                    .modifier(SidebarDropTarget(page: .inbox, store: store))
                 row("Search", "magnifyingglass", .search, "sidebar.search")
             }
 
@@ -127,7 +127,7 @@ struct DoSidebar: View {
                     ProjectRow(project: project, count: count(project.id), showTeam: project.teamId != nil,
                                depth: ProjectTree.depth(of: project, in: store.data.projects))
                         .tag(DoPage.project(project.id))
-                        .dropDestination(for: String.self) { ids, _ in SidebarDrop.take(ids, onto: .project(project.id), in: store) }
+                        .modifier(SidebarDropTarget(page: .project(project.id), store: store))
                         .accessibilityIdentifier("sidebar.project")
                 }
                 row("All projects", "folder", .projects, "sidebar.projects")
@@ -146,7 +146,7 @@ struct DoSidebar: View {
                         }
                         .badge(store.index.open.filter { $0.labels.contains(label.id) }.count)
                         .tag(DoPage.label(label.id))
-                        .dropDestination(for: String.self) { ids, _ in SidebarDrop.take(ids, onto: .label(label.id), in: store) }
+                        .modifier(SidebarDropTarget(page: .label(label.id), store: store))
                         .accessibilityIdentifier("sidebar.label")
                     }
                 } header: {

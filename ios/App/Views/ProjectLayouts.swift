@@ -38,7 +38,6 @@ struct ProjectBoardView: View {
     let addSection: () -> Void
     let renameSection: (DoSection) -> Void
     @Environment(\.quickAdd) private var quickAdd
-    @State private var targeted: String?
 
     struct Column: Identifiable {
         let section: DoSection?
@@ -83,6 +82,8 @@ struct ProjectBoardView: View {
 
     private func columnView(_ column: Column, columns: [Column]) -> some View {
         let name = column.section?.name ?? String(localized: "Without a section")
+        let key = group(column).key
+        let targeted = TaskDrag.shared.isTargeted(key)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(name)
@@ -107,12 +108,18 @@ struct ProjectBoardView: View {
                 VStack(spacing: 8) {
                     ForEach(column.tasks) { task in
                         BoardCard(store: store, task: task, moves: moves(task, in: column, columns: columns))
-                            .draggable(task.id) {
-                                BoardCard(store: store, task: task, moves: [])
-                                    .frame(width: 260)
+                            .modifier(TaskDragSource(store: store, task: task, enabled: store.canEdit(task.id)))
+                            .overlay(alignment: .top) {
+                                // where it lands (the manual order)
+                                if options.sort == .manual && TaskDrag.shared.isTargeted(key, spot: task.id) {
+                                    DropLook.line
+                                        .offset(y: -5.5)
+                                }
                             }
-                            .dropDestination(for: String.self) { ids, _ in
-                                drop(ids, into: column, before: task)
+                            .taskDrop(key, spot: task.id) { id in
+                                ListDrop.accepts(id, into: group(column), before: task.id, in: store)
+                            } perform: { id in
+                                drop([id], into: column, before: task)
                             }
                     }
 
@@ -134,15 +141,18 @@ struct ProjectBoardView: View {
             .scrollIndicators(.hidden)
         }
         .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(targeted == column.id ? MatTheme.doRed.opacity(0.12) : Color(.secondarySystemGroupedBackground))
-        )
+        .background {
+            if targeted {
+                DropLook.highlight(cornerRadius: 14)
+            } else {
+                RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground))
+            }
+        }
         .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.86, 340) }
-        .dropDestination(for: String.self) { ids, _ in
-            drop(ids, into: column, before: nil)
-        } isTargeted: { inside in
-            if inside { targeted = column.id } else if targeted == column.id { targeted = nil }
+        .taskDrop(key, spot: "column") { id in
+            ListDrop.accepts(id, into: group(column), before: nil, in: store)
+        } perform: { id in
+            drop([id], into: column, before: nil)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
@@ -170,27 +180,17 @@ struct ProjectBoardView: View {
         return out
     }
 
-    /// A card put down: the section when it changes (with its sub-tasks; a sub-task leaves its parent), then the order of the column.
+    /// A column as the group of a drop: its section, its cards, the manual order.
+    func group(_ column: Column) -> DropGroup {
+        DropGroup(kind: .section(project: projectID, section: column.section?.id), members: column.tasks.map(\.id), manual: options.sort == .manual)
+    }
+
+    /// A card put down: the section when it changes (with its sub-tasks; a sub-task leaves its parent), then the order of the column (`ListDrop`); a
+    /// drop that changes nothing is refused.
     @discardableResult
     func drop(_ ids: [String], into column: Column, before: DoTask?) -> Bool {
-        guard let id = ids.first, let task = store.data.tasks[id], task.projectId == projectID, id != before?.id else {
-            return false
-        }
-
-        let section = column.section?.id
-        if task.sectionId != section || task.parentId != nil {
-            store.update(id, ["sectionId": .optional(section), "parentId": .null])
-        }
-
-        if options.sort == .manual {
-            var order = column.tasks.map(\.id).filter { $0 != id }
-            let at = before.flatMap { b in order.firstIndex(of: b.id) } ?? order.count
-            order.insert(id, at: at)
-            store.reorder(order)
-        }
-
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        return true
+        guard let id = ids.first else { return false }
+        return ListDrop.take(id, into: group(column), before: before?.id, in: store)
     }
 }
 
@@ -274,7 +274,6 @@ struct ProjectCalendarView: View {
     @WideLayout private var wide
     @State private var anchor = LocalDate.today()
     @State private var selected = LocalDate.today()
-    @State private var targeted: String?
 
     private var mode: ProjectCalendar.Mode { week ? .week : .month }
 
@@ -436,11 +435,7 @@ struct ProjectCalendarView: View {
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
-        .dropDestination(for: String.self) { ids, _ in
-            drop(ids, on: day.date)
-        } isTargeted: { inside in
-            target(day.date.iso, inside)
-        }
+        .modifier(dayDrop(day.date))
         .accessibilityLabel(DayText.format(day.date, "EEEE d MMMM"))
         .accessibilityValue(day.items.isEmpty ? "" : String(localized: "Tasks: \(day.items.count)"))
         .accessibilityHint(chosen ? String(localized: "Adds a task on this day") : "")
@@ -494,11 +489,12 @@ struct ProjectCalendarView: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(highlight(day.date.iso, chosen: false)))
-        .dropDestination(for: String.self) { ids, _ in
-            drop(ids, on: day.date)
-        } isTargeted: { inside in
-            target(day.date.iso, inside)
+        .overlay {
+            if TaskDrag.shared.isTargeted(dropKey(day.date)) {
+                RoundedRectangle(cornerRadius: 14).strokeBorder(MatTheme.doRed, lineWidth: 1.5)
+            }
         }
+        .modifier(dayDrop(day.date))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(DayText.format(day.date, "EEEE d MMMM"))
         .accessibilityIdentifier("calendarWeekDay")
@@ -547,33 +543,40 @@ struct ProjectCalendarView: View {
             }
         }
         .padding(12)
-        .background(
+        .background {
+            let targeted = TaskDrag.shared.isTargeted(dropKey(nil))
             RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(targeted == "none" ? MatTheme.doRed : Color(.separator), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                .background(RoundedRectangle(cornerRadius: 14).fill(targeted == "none" ? MatTheme.doRed.opacity(0.08) : .clear))
-        )
-        .dropDestination(for: String.self) { ids, _ in
-            drop(ids, on: nil)
-        } isTargeted: { inside in
-            target("none", inside)
+                .strokeBorder(targeted ? MatTheme.doRed : Color(.separator), style: StrokeStyle(lineWidth: 1.5, dash: targeted ? [] : [5, 4]))
+                .background(RoundedRectangle(cornerRadius: 14).fill(targeted ? DropLook.fill : .clear))
         }
+        .modifier(dayDrop(nil))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calendarUndated")
     }
 
     // ---- dropping
 
-    private func highlight(_ key: String, chosen: Bool) -> Color {
-        targeted == key ? MatTheme.doRed.opacity(0.15) : chosen ? MatTheme.doRed.opacity(0.1) : week ? Color(.secondarySystemGroupedBackground) : .clear
+    private func highlight(_ iso: String, chosen: Bool) -> Color {
+        TaskDrag.shared.target == "calendar." + iso ? DropLook.fill : chosen ? MatTheme.doRed.opacity(0.1) : week ? Color(.secondarySystemGroupedBackground) : .clear
     }
 
-    private func target(_ key: String, _ inside: Bool) {
-        if inside { targeted = key } else if targeted == key { targeted = nil }
+    private func dropKey(_ day: LocalDate?) -> String {
+        "calendar." + (day?.iso ?? "none")
+    }
+
+    /// A day (or the strip without a date) as a drop target: lit while a task of the project it would move is over it.
+    private func dayDrop(_ day: LocalDate?) -> CalendarDayDrop {
+        CalendarDayDrop(key: dropKey(day), accepts: { canDrop($0, on: day) }, perform: { drop([$0], on: day) })
+    }
+
+    private func canDrop(_ id: String, on day: LocalDate?) -> Bool {
+        guard let task = store.data.tasks[id], store.canEdit(id), !task.isCompleted else { return false }
+        return task.projectId == projectID && task.dueDate != day
     }
 
     /// A task onto a day: that day, its time and repetition stay (only this date); onto the strip: no date (time and repetition go too).
     private func drop(_ ids: [String], on day: LocalDate?) -> Bool {
-        guard let id = ids.first, let task = store.data.tasks[id], task.projectId == projectID, task.dueDate != day else {
+        guard let id = ids.first, canDrop(id, on: day), let task = store.data.tasks[id] else {
             return false
         }
 
@@ -642,11 +645,18 @@ struct CalendarTaskRow: View {
                 .contextMenu {
                     TaskMenu(store: store, task: task)
                 }
-                .draggable(task.id) {
-                    Text(task.content)
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(.systemBackground)))
-                }
+                .modifier(TaskDragSource(store: store, task: task, enabled: store.canEdit(task.id)))
         }
+    }
+}
+
+/// A day of the calendar (or its strip without a date) as a drop target (`TaskDropDelegate`).
+struct CalendarDayDrop: ViewModifier {
+    let key: String
+    let accepts: (String) -> Bool
+    let perform: (String) -> Bool
+
+    func body(content: Content) -> some View {
+        content.taskDrop(key, accepts: accepts, perform: perform)
     }
 }
