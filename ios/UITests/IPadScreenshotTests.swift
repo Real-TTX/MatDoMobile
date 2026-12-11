@@ -1,3 +1,4 @@
+import MatTestSupport
 import XCTest
 
 /// The iPad's layout with the demo list (`MATDO_DEMO=1`, a ThixCloud in memory; `SCREENSHOT_CLASS=IPadScreenshotTests`, on an iPad simulator of its
