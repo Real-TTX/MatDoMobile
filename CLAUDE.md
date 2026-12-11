@@ -116,7 +116,10 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   are lifted by `TaskDragSource` (`onDrag`; the item's `suggestedName` is the task – `TaskDrag.task(in:)` reads it before the drop) as `TaskInHand` (a
   straight card: priority circle, title, "mit n Unteraufgaben", surface colour, accent outline); the place it left is faded. `TaskDrag.shared` = the
   task in the hand and the target under it: SwiftUI asks for the item more than once (in a list even for another row) – only the first counts, its
-  release ends the drag; a long press that only opens the menu asks too, so a drag no target heard of within 3 s is over (`moving`). Targets are lit
+  release ends the drag; a long press that only opens the menu asks too, but only once: a drag asks again when the finger starts to move (or a target hears
+  of it) – `moving`; a lift that has not moved within 1.5 s is the menu and over (`stillLimit`; was 3 s: the list then
+  took no tap for that long). The drop zone still comes at the lift – without it (shown only once the task moved) the long press left UIKit so that the
+  next drag of a board card did not start; `onAppear` of the menu is no sign (SwiftUI makes the menu when the press begins). Targets are lit
   (`DropLook`: the accent's soft fill and outline, the line where the order counts) only when the drop would change something – otherwise refused; they
   propose `.copy` (a `.move` of a drag SwiftUI began never dropped – the "+" badge shows). The sidebar's Heute (`Schedule.moved`; not a task due today),
   Eingang and projects (`projectId`, section and parent off; not its own) and labels (one more) (`SidebarDrop`), board columns and cards, calendar days:

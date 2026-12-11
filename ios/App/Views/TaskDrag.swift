@@ -23,9 +23,11 @@ final class TaskDrag {
     private var session = 0
     /// The item of the drag (the first one asked for).
     private var item = 0
-    /// A target heard of the drag: it moves. A long press that only opens the menu of a row asks for the item too – without this sign the drag
-    /// would be over the list until the item is released, which may be only at the next drag.
+    /// The drag moves: SwiftUI asked for the item again (it does so when the finger starts to move – a long press that only opens the menu of a row
+    /// asks once) or a target heard of it. Without this sign the lifted task would lie over the list until its item is released, which may be only at
+    /// the next drag; a lift that does not move within `stillLimit` is the menu (`ListDropZone` lets the list take taps again).
     private var moving = false
+    private static let stillLimit: UInt64 = 1_500_000_000
 
     /// A drag begins: the item of the system, which says when the drag is over. SwiftUI asks again while the drag starts – once more for the same
     /// task, in a list even for another row (an item released at once): only the first one counts.
@@ -39,11 +41,14 @@ final class TaskDrag {
             target = nil
             spot = nil
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: Self.stillLimit)
                 if item == session && !moving {
                     dropped()
                 }
             }
+        } else if session != item {
+            // asked again while the same drag starts: the finger moves
+            moving = true
         }
         let provider = TaskItemProvider(id: id) {
             Task { @MainActor in TaskDrag.shared.end(session) }

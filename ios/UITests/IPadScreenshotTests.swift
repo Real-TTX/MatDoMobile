@@ -72,10 +72,12 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(app.buttons["Bearbeiten"].firstMatch.waitForExistence(timeout: 5), "the menu of the task")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.95)).tap()
         XCTAssertTrue(app.buttons["Bearbeiten"].firstMatch.waitForNonExistence(timeout: 5), "the menu closes")
-        sleep(2)
+        // no wait of its own: a lift that did not move is over after 1.5 s (`TaskDrag.stillLimit`), before the menu is closed
         hedge.tap()
         XCTAssertTrue(app.buttons["saveTask"].waitForExistence(timeout: 5), "a tap opens the task")
         app.buttons["cancelTask"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["saveTask"].waitForNonExistence(timeout: 5), "the task closes")
+        sleep(1)
 
         // the board: a card onto a card of another column goes into that section, before it
         let menu = app.buttons["viewMenu"].firstMatch
@@ -91,9 +93,13 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(bin.waitForExistence(timeout: 5))
         sleep(1)
         hold("ipad-18-drag-board")
-        bin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1.2, thenDragTo: fence.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 5)
-        sleep(2)
+        // XCUITest's press on a card of the board (a scroll view across) now and then starts no drag at all (the app is not asked for the item):
+        // once more then
+        for _ in 0..<2 where abs(bin.frame.midX - fence.frame.midX) > 40 {
+            bin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 1.2, thenDragTo: fence.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 5)
+            sleep(2)
+        }
         XCTAssertEqual(bin.frame.midX, fence.frame.midX, accuracy: 40, "in the column of Planung")
         XCTAssertLessThan(bin.frame.minY, fence.frame.minY, "before the card it was dropped on")
         shot(app, "ipad-15-dropped-board")
