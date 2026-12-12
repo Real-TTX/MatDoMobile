@@ -239,10 +239,15 @@ final class ListStore {
             return
         }
 
-        let task = Task { await self.runSyncs() }
+        // the running sync lets go of syncTask in the same step that ends its loop: a call that comes after that step starts a new sync, one that came
+        // before it set syncAgain in time (when the caller that started it cleared syncTask after its await, a call in between waited for a sync that
+        // had already ended and missed the change it asked for – testAMatDoListThroughItsQueue once on CI)
+        let task = Task {
+            await self.runSyncs()
+            self.syncTask = nil
+        }
         syncTask = task
         await task.value
-        syncTask = nil
     }
 
     private func runSyncs() async {
