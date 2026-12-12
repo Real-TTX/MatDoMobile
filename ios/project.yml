@@ -21,10 +21,11 @@ packages:
     url: https://github.com/Real-TTX/MatKit
     from: 0.1.0
   # The shared fixtures of MatDo's domain (MatDo src/MatDo.Domain/Fixtures, product MatDoFixtures of MatDo's Package.swift): the cases the parser and
-  # the repetitions, and the calendar of a project, must pass, the same as MatDo.Domain's C# tests. Taken by the commit of the tag MatDo.Domain/v1.1.0 (a new version: its tag's commit).
+  # the repetitions, the calendar of a project and the rules of tasks (check-off, reopen, merge) must pass, the same as MatDo.Domain's C# tests.
+  # Taken by the commit of the tag MatDo.Domain/v1.2.0 (a new version: its tag's commit).
   MatDoDomain:
     url: https://github.com/Real-TTX/MatDo
-    revision: cd880f09c29c5abef40d03756bdef4dcca769270
+    revision: 6981ff98ce549547075dfbf5cda5c23c9f9f892b
 include:
   - path: matkit-local.yml
     enable: ${MATKIT_LOCAL}

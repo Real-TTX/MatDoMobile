@@ -1,10 +1,12 @@
 import MatDoFixtures
+import MatKit
 import XCTest
 @testable import MatDo
 
 /// The shared fixtures of MatDo's domain (MatDo `src/MatDo.Domain/Fixtures`, the package `MatDoFixtures` taken by its commit in `project.yml`): the
-/// Swift port of the parser and the repetitions must give exactly the answers of the C# package MatDo.Domain, which passes the same files. A failing case
-/// here means the port has drifted from MatDo – change the port (or, for a deliberate change, MatDo.Domain first, then raise the commit here).
+/// Swift port of the parser, the repetitions, the calendar and the rules of tasks must give exactly the answers of the C# package MatDo.Domain, which
+/// passes the same files. A failing case here means the port has drifted from MatDo – change the port (or, for a deliberate change, MatDo.Domain
+/// first, then raise the commit here).
 final class DomainFixtureTests: XCTestCase {
     // MARK: quick add
 
@@ -112,6 +114,81 @@ final class DomainFixtureTests: XCTestCase {
                 let items = (want["items"] as? [[String: Any]] ?? []).map { "\($0["id"] as? String ?? "")\(($0["occurrence"] as? Bool) == true ? "*" : "")" }
                 XCTAssertEqual(got.items.map { "\($0.task.id)\($0.occurrence ? "*" : "")" }, items, label)
             }
+        }
+    }
+
+    // MARK: the rules of tasks (MatDo.Domain 1.2)
+
+    /// Checking off and taking back (`ListData.complete`/`reopen`, as MatDo's server) and the merge per field (`Merge.merge`).
+    func testTaskRuleFixtures() throws {
+        let file = try JSONDecoder().decode(JSONValue.self, from: MatDoFixtures.data("taskrules"))
+        let now = try XCTUnwrap(file["now"]?.string.flatMap(ISODate.parse))
+        let by = try XCTUnwrap(file["by"]?.string)
+        func task(_ value: JSONValue?) throws -> DoTask { DoTask(fields: try XCTUnwrap(value?.object)) }
+
+        let complete = try XCTUnwrap(file["complete"]?.array)
+        XCTAssertFalse(complete.isEmpty)
+        for item in complete {
+            let name = "complete: \(item["name"]?.string ?? "")"
+            var list = ListData()
+            for record in item["tasks"]?.array ?? [] {
+                let t = try task(record)
+                list.tasks[t.id] = t
+            }
+            let before = list
+            let today = try XCTUnwrap(item["today"]?.string.flatMap { LocalDate(iso: $0) })
+            let changed = list.complete(try XCTUnwrap(item["taskId"]?.string), today: today, now: now, by: by, device: "fixtures")
+            let expect = item["changed"]?.array ?? []
+            XCTAssertEqual(changed.sorted(), expect.compactMap { $0["id"]?.string }, name)
+            for want in expect {
+                let id = want["id"]?.string ?? ""
+                check(try XCTUnwrap(list.tasks[id], name), want, known: Set(before.tasks[id]?.completions.map(\.id) ?? []), "\(name) › \(id)")
+            }
+        }
+
+        let reopen = try XCTUnwrap(file["reopen"]?.array)
+        XCTAssertFalse(reopen.isEmpty)
+        for item in reopen {
+            let name = "reopen: \(item["name"]?.string ?? "")"
+            let t = try task(item["task"])
+            var list = ListData()
+            list.tasks[t.id] = t
+            let changed = list.reopen(t.id, now: now, device: "fixtures")
+            if let want = item["expect"], !want.isNull {
+                XCTAssertEqual(changed, [t.id], name)
+                check(try XCTUnwrap(list.tasks[t.id], name), want, known: Set(t.completions.map(\.id)), name)
+            } else {
+                XCTAssertEqual(changed, [], name)
+            }
+        }
+
+        let merge = try XCTUnwrap(file["merge"]?.array)
+        XCTAssertFalse(merge.isEmpty)
+        for item in merge {
+            let merged = Merge.merge(base: item["original"]?.object, mine: try XCTUnwrap(item["mine"]?.object), theirs: try XCTUnwrap(item["theirs"]?.object))
+            // a missing value and null are the same
+            XCTAssertEqual(merged.filter { !$0.value.isNull }, try XCTUnwrap(item["expect"]?.object).filter { !$0.value.isNull }, "merge: \(item["name"]?.string ?? "")")
+        }
+    }
+
+    /// The fields a check-off or a reopen changes; a check-off made here has a new id (the file leaves it out).
+    private func check(_ task: DoTask, _ want: JSONValue, known: Set<String>, _ label: String) {
+        XCTAssertEqual(task.dueDate?.iso, want["dueDate"]?.string, label)
+        XCTAssertEqual(task.deadlineDate?.iso, want["deadlineDate"]?.string, label)
+        XCTAssertEqual(task.isCompleted, want["isCompleted"]?.bool, label)
+        XCTAssertEqual(task.completedAt, want["completedAt"]?.string.flatMap(ISODate.parse), label)
+        let completions = want["completions"]?.array ?? []
+        XCTAssertEqual(task.completions.count, completions.count, label)
+        for (got, entry) in zip(task.completions, completions) {
+            if let id = entry["id"]?.string {
+                XCTAssertEqual(got.id, id, label)
+            } else {
+                XCTAssertFalse(got.id.isEmpty || known.contains(got.id), label)
+            }
+            XCTAssertEqual(got.at, entry["at"]?.string.flatMap(ISODate.parse), label)
+            XCTAssertEqual(got.by, entry["by"]?.string, label)
+            XCTAssertEqual(got.dueDate?.iso, entry["dueDate"]?.string, label)
+            XCTAssertEqual(got.nextDue?.iso, entry["nextDue"]?.string, label)
         }
     }
 

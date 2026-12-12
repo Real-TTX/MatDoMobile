@@ -1,9 +1,10 @@
 import Foundation
 import MatKit
 
-/// The merge per field (ThixDo `docs/CONCEPT.md` › Conflicts): when a save meets a newer version, what this save changed against its base wins, every
-/// other field comes from the newer version; comments and check-offs are merged by their ids. The bookkeeping (`revision`, `updatedAt`, `updatedBy`)
-/// is set by the caller.
+/// The merge per field (ThixDo `docs/CONCEPT.md` › Conflicts), as MatDo's domain package does it (`MatDo.Domain` `TaskRules.Merge`, the shared cases
+/// `taskrules.json`, `DomainFixtureTests`): when a save meets a newer version, what this save changed against its base wins, every other field comes from
+/// the newer version; a missing value, null and an empty list are the same. Comments and check-offs are merged by their ids, entry by entry the same way.
+/// The bookkeeping (`revision`, `updatedAt`, `updatedBy`) is set by the caller.
 enum Merge {
     static let bookkeeping: Set<String> = ["revision", "updatedAt", "updatedBy"]
     static let byID: Set<String> = ["comments", "completions"]
@@ -22,8 +23,7 @@ enum Merge {
             }
 
             let mineValue = mine[key] ?? .null
-            let baseValue = base?[key] ?? .null
-            if base == nil || mineValue != baseValue {
+            if base == nil || !same(mineValue, base?[key]) {
                 result[key] = mineValue
             }
         }
@@ -31,34 +31,63 @@ enum Merge {
         return result
     }
 
-    /// A list of things with ids: theirs, without what this device removed (in the base, not in mine), with what it added (in mine, in neither of the others).
+    /// A list of things with ids: the entries of both, without what one side removed (in the base, not on that side); an entry both have is mine only
+    /// when I changed it. Check-offs newest first (at most 100), comments oldest first; the id decides between equal moments. Entries without an id go.
     static func mergeList(base: [JSONValue]?, mine: [JSONValue], theirs: [JSONValue], key: String) -> [JSONValue] {
         func id(_ value: JSONValue) -> String? { value["id"]?.text }
-        let baseIDs = Set((base ?? []).compactMap(id))
-        let mineIDs = Set(mine.compactMap(id))
-        let theirIDs = Set(theirs.compactMap(id))
-        var result = theirs.filter { item in
-            guard let itemID = id(item) else { return true }
-            return !(baseIDs.contains(itemID) && !mineIDs.contains(itemID))
+        func byID(_ list: [JSONValue]) -> [String: JSONValue] {
+            var out: [String: JSONValue] = [:]
+            for item in list {
+                if let itemID = id(item), out[itemID] == nil {
+                    out[itemID] = item
+                }
+            }
+            return out
         }
 
-        for item in mine {
-            guard let itemID = id(item), !baseIDs.contains(itemID), !theirIDs.contains(itemID) else {
+        let baseByID = byID(base ?? [])
+        let mineByID = byID(mine)
+        let theirByID = byID(theirs)
+        var result: [(id: String, item: JSONValue)] = []
+        var seen: Set<String> = []
+        for item in mine + theirs {
+            guard let itemID = id(item), seen.insert(itemID).inserted else {
                 continue
             }
 
-            result.append(item)
+            if baseByID[itemID] != nil && (mineByID[itemID] == nil || theirByID[itemID] == nil) {
+                continue // removed by one side
+            }
+
+            if let my = mineByID[itemID], let their = theirByID[itemID] {
+                result.append((itemID, baseByID[itemID].map { same($0, my) } == true ? their : my))
+            } else {
+                result.append((itemID, mineByID[itemID] ?? item))
+            }
         }
 
-        // check-offs newest first (at most 100), comments oldest first
         let stamp = key == "completions" ? "at" : "createdAt"
         result.sort { a, b in
-            let x = a[stamp]?.string.flatMap(ISODate.parse) ?? .distantPast
-            let y = b[stamp]?.string.flatMap(ISODate.parse) ?? .distantPast
-            return key == "completions" ? x > y : x < y
+            let x = a.item[stamp]?.string.flatMap(ISODate.parse) ?? .distantPast
+            let y = b.item[stamp]?.string.flatMap(ISODate.parse) ?? .distantPast
+            if x != y {
+                return key == "completions" ? x > y : x < y
+            }
+            return a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
         }
 
-        return key == "completions" ? Array(result.prefix(100)) : result
+        let items = result.map(\.item)
+        return key == "completions" ? Array(items.prefix(100)) : items
+    }
+
+    /// The same value: equal JSON, where a missing value, null and an empty list are the same.
+    static func same(_ a: JSONValue?, _ b: JSONValue?) -> Bool {
+        func empty(_ value: JSONValue?) -> Bool { value == nil || value?.isNull == true || value?.array?.isEmpty == true }
+        if empty(a) && empty(b) {
+            return true
+        }
+
+        return a == b
     }
 
     /// The same content (the bookkeeping left out).
