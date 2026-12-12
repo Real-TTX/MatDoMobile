@@ -227,7 +227,10 @@ final class ListStore {
     private func publish() {
         data = snapshot.data
         index = ListIndex(snapshot.data)
-        cloudModule = snapshot.cloudModule
+        // only when it changes: every view that asks isMatDo or keepsRecords (the toolbar with its menus) would be drawn anew by each sync
+        if cloudModule != snapshot.cloudModule {
+            cloudModule = snapshot.cloudModule
+        }
         pending = isMatDo ? snapshot.queue.count : isCloud ? snapshot.dirty.count : 0
         lastSync = snapshot.lastSync
         me = snapshot.me
