@@ -49,8 +49,11 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   entry, newest first, 100 at most), reopen (the newest one back), delete and move (sub-tasks along), `setDue` (none clears time and repetition).
   `Merge.merge(base:mine:theirs:)` = CONCEPT.md › Conflicts (what this save changed against its base wins, the rest from the newer version, `comments`/
   `completions` by their ids).
-- **Parser** (`Shared/Parsing`): `QuickAddParser` and `Recurrence` are PORTS of MatDo's `Services/Parsing/QuickAddParser.cs` and `Services/Recurrence.cs`
-  (change all three: MatDo, ThixDo desktop `ThixDo.Core/Parsing`, here). The patterns are MatDo's, written as .NET patterns: `NetRegex` gives the groups that
+- **Parser** (`Shared/Parsing`): `QuickAddParser` and `Recurrence` are PORTS of MatDo's domain package **MatDo.Domain** (MatDo `src/MatDo.Domain`:
+  `Parsing/QuickAddParser.cs`, `Parsing/Recurrence.cs`; the server, MatDo Desktop and MatCloud take that package, MatDesign `docs/DOMAIN-PACKAGES.md`).
+  **`Tests/DomainFixtureTests.swift` holds the port to it**: every case of MatDo.Domain's shared fixtures (`quickadd.json`, `recurrence.json` – the Swift
+  package `MatDoFixtures` of MatDo's `Package.swift`, `project.yml` takes it by the commit of the tag `MatDo.Domain/v<version>`) must give the C# answer.
+  A change of the parser is made in MatDo.Domain first (new fixtures, new version), then here, then the commit in `project.yml` is raised. The patterns are MatDo's, written as .NET patterns: `NetRegex` gives the groups that
   share a name in .NET (`bang`, `wdows`, `mday` …) names of their own for ICU and reads them back as one; positions are UTF-16 offsets as in C#.
   `Tests/QuickAddParserTests.swift` carries MatDo's `QuickAddParserTests` and `RecurrenceTests` with the same expected results (Monday 19 Oct 2026, 10:00).
   `RecurrenceText` = MatDo's `Recurrence.Describe` (its texts `Recurrence.*` as keys), `DayText` the dates in words.
