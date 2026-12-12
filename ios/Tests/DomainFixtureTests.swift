@@ -73,6 +73,48 @@ final class DomainFixtureTests: XCTestCase {
         }
     }
 
+    // MARK: the calendar of a project (MatDo.Domain 1.1)
+
+    func testCalendarFixtures() throws {
+        let file = try json("calendar")
+        func day(_ value: Any?) throws -> LocalDate { try XCTUnwrap((value as? String).flatMap { LocalDate(iso: $0) }) }
+        func mode(_ value: Any?) -> ProjectCalendar.Mode { ProjectCalendar.Mode(rawValue: value as? String ?? "") ?? .month }
+
+        for item in try XCTUnwrap(file["periods"] as? [[String: Any]]) {
+            let range = ProjectCalendar.range(mode(item["mode"]), try day(item["anchor"]))
+            XCTAssertEqual(range.from.iso, item["from"] as? String, "range \(item)")
+            XCTAssertEqual(range.to.iso, item["to"] as? String, "range \(item)")
+        }
+        for item in try XCTUnwrap(file["steps"] as? [[String: Any]]) {
+            let by = try XCTUnwrap(item["by"] as? Int)
+            XCTAssertEqual(ProjectCalendar.step(mode(item["modeOf"]), try day(item["anchor"]), by: by).iso, item["expect"] as? String, "step \(item)")
+        }
+        for item in try XCTUnwrap(file["weekNumbers"] as? [[String: Any]]) {
+            XCTAssertEqual(ProjectCalendar.weekNumber(try day(item["day"])), item["week"] as? Int, "week \(item)")
+        }
+        for item in try XCTUnwrap(file["occurrences"] as? [[String: Any]]) {
+            let due = (item["due"] as? String).flatMap { LocalDate(iso: $0) }
+            let dates = ProjectCalendar.occurrences(item["rule"] as? String, due: due, from: try day(item["from"]), to: try day(item["to"]))
+            XCTAssertEqual(dates.map(\.iso), item["expect"] as? [String], "occurrences \(item)")
+        }
+
+        let taskData = try JSONSerialization.data(withJSONObject: try XCTUnwrap(file["tasks"]))
+        let tasks = try JSONDecoder().decode([DoTask].self, from: taskData)
+        for item in try XCTUnwrap(file["days"] as? [[String: Any]]) {
+            let days = ProjectCalendar.days(mode(item["mode"]), anchor: try day(item["anchor"]), today: try day(item["today"]), tasks: tasks)
+            let expect = try XCTUnwrap(item["expect"] as? [[String: Any]])
+            XCTAssertEqual(days.count, expect.count, "days \(item["mode"] ?? "") \(item["anchor"] ?? "")")
+            for (got, want) in zip(days, expect) {
+                let label = "day \(want["date"] ?? "") of \(item["anchor"] ?? "")"
+                XCTAssertEqual(got.date.iso, want["date"] as? String, label)
+                XCTAssertEqual(got.inPeriod, want["inPeriod"] as? Bool, label)
+                XCTAssertEqual(got.isToday, want["isToday"] as? Bool, label)
+                let items = (want["items"] as? [[String: Any]] ?? []).map { "\($0["id"] as? String ?? "")\(($0["occurrence"] as? Bool) == true ? "*" : "")" }
+                XCTAssertEqual(got.items.map { "\($0.task.id)\($0.occurrence ? "*" : "")" }, items, label)
+            }
+        }
+    }
+
     // MARK: reading the files
 
     private func json(_ name: String) throws -> [String: Any] {

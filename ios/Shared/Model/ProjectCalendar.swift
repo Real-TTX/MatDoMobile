@@ -55,7 +55,8 @@ struct CalendarDay: Identifiable, Sendable {
     var id: String { date.iso }
 }
 
-/// The calendar of a project – a PORT of MatDo's `Services/ProjectCalendar.cs` (ThixDo `ThixDo.Core/Business/ProjectCalendar.cs`; change all three):
+/// The calendar of a project – a PORT of MatDo.Domain's `Calendar/ProjectCalendar.cs` (MatDo's server, MatDo Desktop and MatCloud take that package;
+/// `Tests/DomainFixtureTests.swift` holds this port to its fixtures `calendar.json`):
 /// a month (the weeks that hold it, Monday first) or a week; the later dates of a repeating task rolled forward by its rule until its end, none for a
 /// rule that counts from the check-off.
 enum ProjectCalendar {
