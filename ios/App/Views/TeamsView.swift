@@ -15,7 +15,7 @@ func teamProblem(_ error: Error) -> String {
 }
 
 /// Teams (MatDo lists with `teamAdmin`, as the page `/Teams`): the teams of the person, a new one. Teams exist only on a MatDo server – a list on
-/// this iPhone or in ThixCloud has none, so this page is never offered there.
+/// this iPhone or in MatCloud has none, so this page is never offered there.
 struct TeamsView: View {
     let store: ListStore
     @State private var teams: [MatDoTeam] = []

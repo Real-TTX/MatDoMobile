@@ -27,7 +27,7 @@ struct PendingOp: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// What the app keeps of a list between starts (Application Support, one file per connection): the records, and what its sync needs – the cursor and
-/// the queue of a MatDo list, the latest revision, the bases and the changes not pushed yet of a ThixCloud list.
+/// the queue of a MatDo list, the latest revision, the bases and the changes not pushed yet of a MatCloud list.
 struct ListSnapshot: Codable, Sendable {
     static let currentSchema = 1
 
@@ -41,7 +41,7 @@ struct ListSnapshot: Codable, Sendable {
     var idMap: [String: String] = [:]
     var me: MatDoMe?
 
-    // ThixCloud
+    // MatCloud
     var latest: Int64 = 0
     /// The version of each item as the cloud had it last (`collection/key`; null = deleted there): the base of the merge per field.
     var bases: [String: JSONValue] = [:]
@@ -49,7 +49,7 @@ struct ListSnapshot: Codable, Sendable {
     var dirty: [String: Date] = [:]
     /// The other lists of the person (`libraries`), as they came.
     var libraries: [String: JSONValue] = [:]
-    /// The sync with ThixCloud was just switched on: after the first pull the settings and the inbox go up if the cloud has none.
+    /// The sync with MatCloud was just switched on: after the first pull the settings and the inbox go up if the cloud has none.
     var linkBasics = false
 
     init() {}

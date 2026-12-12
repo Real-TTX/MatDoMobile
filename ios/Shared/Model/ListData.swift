@@ -42,19 +42,19 @@ extension DoSettings: Codable {
 }
 
 /// What a list holds: its projects, labels, tasks and settings. The rules of a check-off, a reopen, a delete and a move are here – what MatDo's
-/// `TaskService` does on the server, done by the app in a ThixCloud list (and shown at once in a MatDo list, whose answer then replaces it).
+/// `TaskService` does on the server, done by the app in a MatCloud list (and shown at once in a MatDo list, whose answer then replaces it).
 struct ListData: Codable, Equatable, Sendable {
     var projects: [String: DoProject] = [:]
     var labels: [String: DoLabel] = [:]
     var tasks: [String: DoTask] = [:]
     var settings: DoSettings?
 
-    /// The inbox: the project `inbox` of a ThixCloud list, else the one with `isInbox` (MatDo's, with its number).
+    /// The inbox: the project `inbox` of a MatCloud list, else the one with `isInbox` (MatDo's, with its number).
     var inbox: DoProject? {
         projects[DoProject.inboxID] ?? projects.values.filter(\.isInbox).min { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
     }
 
-    /// A ThixCloud list keeps the project `inbox` (FORMAT.md): another project with `isInbox` (written by hand or by an older client) gives its tasks to it –
+    /// A MatCloud list keeps the project `inbox` (FORMAT.md): another project with `isInbox` (written by hand or by an older client) gives its tasks to it –
     /// they lose its sections – and goes. Answers the ids of the tasks moved and of the projects removed.
     mutating func adoptStrayInboxes(now: Date = Date(), device: String) -> (tasks: [String], projects: [String]) {
         guard projects[DoProject.inboxID] != nil else {

@@ -1,7 +1,7 @@
 # MatDo: the web app (PWA) and the iPhone app
 
 What MatDo's web app (`MatDo/src/MatDo/Pages`, README "Auf einen Blick", 10.12.2026) offers, and what the iPhone app (`Apps/MatDo`) had before and has
-now. "MatDo" = a list on a MatDo server; "local" = a list on this iPhone, with or without the sync of ThixCloud – there are no teams there (FORMAT.md: a
+now. "MatDo" = a list on a MatDo server; "local" = a list on this iPhone, with or without the sync of MatCloud – there are no teams there (FORMAT.md: a
 cloud list belongs to one account), so the team features are not shown for it, never faked.
 
 Server side (MatDo branch `feature/app-api-teams`, not deployed): `GET|POST|PATCH|DELETE teams`, `teams/{id}/members` (add by address, role, remove,

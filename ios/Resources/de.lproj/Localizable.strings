@@ -154,8 +154,8 @@
 "last" = "letzten";
 
 /* Anmelden */
-"Your tasks – on this iPhone, in ThixCloud or on your own MatDo." = "Deine Aufgaben – auf diesem iPhone, in der ThixCloud oder auf deinem eigenen MatDo.";
-"ThixCloud" = "ThixCloud";
+"Your tasks – on this iPhone, in MatCloud or on your own MatDo." = "Deine Aufgaben – auf diesem iPhone, in der MatCloud oder auf deinem eigenen MatDo.";
+"MatCloud" = "MatCloud";
 "MatDo" = "MatDo";
 "Your own MatDo – with teams, its quick add and its keywords." = "Dein eigenes MatDo – mit Teams, seiner Schnelleingabe und deinen Schlüsselwörtern.";
 "Connect" = "Verbinden";
@@ -315,20 +315,20 @@
 "A newer MatDo made this task: it can only be changed there." = "Eine neuere MatDo-Version hat diese Aufgabe angelegt: Sie lässt sich nur dort ändern.";
 
 
-/* The sync with ThixCloud of a list on this iPhone */
-"Sign in with ThixCloud" = "Mit ThixCloud anmelden";
-"A list on this iPhone needs no account; with the sync of ThixCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams." = "Eine Liste auf diesem iPhone braucht kein Konto; mit dem Sync der ThixCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.";
-"The list is kept on this iPhone (and in its backup) – with the sync also in ThixCloud." = "Die Liste liegt auf diesem iPhone (und in seinem Backup) – mit dem Sync auch in der ThixCloud.";
-"Sync with ThixCloud" = "Mit ThixCloud synchronisieren";
+/* The sync with MatCloud of a list on this iPhone */
+"Sign in with MatCloud" = "Mit MatCloud anmelden";
+"A list on this iPhone needs no account; with the sync of MatCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams." = "Eine Liste auf diesem iPhone braucht kein Konto; mit dem Sync der MatCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.";
+"The list is kept on this iPhone (and in its backup) – with the sync also in MatCloud." = "Die Liste liegt auf diesem iPhone (und in seinem Backup) – mit dem Sync auch in der MatCloud.";
+"Sync with MatCloud" = "Mit MatCloud synchronisieren";
 "The list is the cloud list of this account – the same as with ThixDo on your computers. Switched off, it stays on this iPhone as it is." = "Die Liste ist die Cloud-Liste dieses Kontos – dieselbe wie mit ThixDo auf deinen Computern. Ausgeschaltet bleibt sie so, wie sie ist, auf diesem iPhone.";
-"Sign in to ThixCloud in the browser: the tasks of this list go up, those of your account come down. An account has one cloud list." = "Melde dich im Browser bei der ThixCloud an: Die Aufgaben dieser Liste gehen hoch, die deines Kontos kommen herunter. Ein Konto hat eine Cloud-Liste.";
-"Deletes the list from this iPhone; in ThixCloud it stays." = "Löscht die Liste von diesem iPhone; in der ThixCloud bleibt sie.";
-"In ThixCloud the list stays." = "In der ThixCloud bleibt die Liste erhalten.";
-"Stop syncing with ThixCloud?" = "Sync mit der ThixCloud beenden?";
+"Sign in to MatCloud in the browser: the tasks of this list go up, those of your account come down. An account has one cloud list." = "Melde dich im Browser bei der MatCloud an: Die Aufgaben dieser Liste gehen hoch, die deines Kontos kommen herunter. Ein Konto hat eine Cloud-Liste.";
+"Deletes the list from this iPhone; in MatCloud it stays." = "Löscht die Liste von diesem iPhone; in der MatCloud bleibt sie.";
+"In MatCloud the list stays." = "In der MatCloud bleibt die Liste erhalten.";
+"Stop syncing with MatCloud?" = "Sync mit der MatCloud beenden?";
 "Stop syncing" = "Sync beenden";
-"The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in ThixCloud." = "Die Liste bleibt so, wie sie ist, auf diesem iPhone; das iPhone wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der ThixCloud.";
-"No account: your tasks stay on this iPhone. You can switch on the sync with ThixCloud later." = "Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. Den Sync mit der ThixCloud kannst du später einschalten.";
-"A list on this iPhone that syncs with ThixCloud: the same tasks as with ThixDo on your computers." = "Eine Liste auf diesem iPhone, die mit der ThixCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.";
+"The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in MatCloud." = "Die Liste bleibt so, wie sie ist, auf diesem iPhone; das iPhone wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der MatCloud.";
+"No account: your tasks stay on this iPhone. You can switch on the sync with MatCloud later." = "Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. Den Sync mit der MatCloud kannst du später einschalten.";
+"A list on this iPhone that syncs with MatCloud: the same tasks as with ThixDo on your computers." = "Eine Liste auf diesem iPhone, die mit der MatCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.";
 "Connect a MatDo server" = "MatDo-Server verbinden";
 "“%@” already syncs with this account – an account has one cloud list. Switch the sync off there first." = "„%@“ synchronisiert schon mit diesem Konto – ein Konto hat eine Cloud-Liste. Schalte dort zuerst den Sync aus.";
 

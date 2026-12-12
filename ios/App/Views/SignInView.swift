@@ -2,7 +2,7 @@ import MatKit
 import SafariServices
 import SwiftUI
 
-/// The first start: where the tasks live – on this iPhone (one tap, no account), in ThixCloud or on a MatDo server.
+/// The first start: where the tasks live – on this iPhone (one tap, no account), in MatCloud or on a MatDo server.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
     @State private var target: SignInTarget?
@@ -17,7 +17,7 @@ struct WelcomeView: View {
                             .foregroundStyle(MatTheme.doRedText)
                         Text(verbatim: "MatDo")
                             .font(.largeTitle.bold())
-                        Text("Your tasks – on this iPhone, in ThixCloud or on your own MatDo.")
+                        Text("Your tasks – on this iPhone, in MatCloud or on your own MatDo.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -39,18 +39,18 @@ struct WelcomeView: View {
                     .listRowBackground(MatTheme.doRed)
                     .accessibilityIdentifier("startLocal")
                 } footer: {
-                    Text("No account: your tasks stay on this iPhone. You can switch on the sync with ThixCloud later.")
+                    Text("No account: your tasks stay on this iPhone. You can switch on the sync with MatCloud later.")
                 }
 
                 Section {
                     Button {
                         target = .cloud(listID: nil)
                     } label: {
-                        Label("Sign in with ThixCloud", systemImage: "icloud")
+                        Label("Sign in with MatCloud", systemImage: "icloud")
                     }
                     .accessibilityIdentifier("chooseCloud")
                 } footer: {
-                    Text("A list on this iPhone that syncs with ThixCloud: the same tasks as with ThixDo on your computers.")
+                    Text("A list on this iPhone that syncs with MatCloud: the same tasks as with ThixDo on your computers.")
                 }
 
                 Section {
@@ -72,7 +72,7 @@ struct WelcomeView: View {
     }
 }
 
-/// What a sign-in is for: the sync of a list on this iPhone with ThixCloud (`listID` nil: a new list, synced from the start), or a MatDo server.
+/// What a sign-in is for: the sync of a list on this iPhone with MatCloud (`listID` nil: a new list, synced from the start), or a MatDo server.
 enum SignInTarget: Hashable, Identifiable {
     case cloud(listID: String?)
     case matdo
@@ -86,7 +86,7 @@ enum SignInTarget: Hashable, Identifiable {
 }
 
 /// Signing in: the address (the cloud filled in), then the code the person confirms in the browser (signed in there as always, also through
-/// MatIdentity) – the app never sees a password. ThixCloud: MatCloud's sign-in in the browser for app `do`; MatDo: its `device/start` + `device/poll`.
+/// MatIdentity) – the app never sees a password. MatCloud: its sign-in in the browser for app `do`; MatDo: its `device/start` + `device/poll`.
 struct SignInView: View {
     @Environment(AppModel.self) private var model
     let target: SignInTarget
@@ -147,7 +147,7 @@ struct SignInView: View {
                 }
             }
             .matReadableWidth()
-            .navigationTitle(isCloud ? String(localized: "ThixCloud") : String(localized: "MatDo"))
+            .navigationTitle(isCloud ? String(localized: "MatCloud") : String(localized: "MatDo"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

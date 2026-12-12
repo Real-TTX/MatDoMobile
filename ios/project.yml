@@ -24,7 +24,7 @@ include:
   - path: matkit-local.yml
     enable: ${MATKIT_LOCAL}
 targets:
-  # MatDo: the phone app of MatDo (lists on MatDo servers and in ThixCloud, the cloud of the task family)
+  # MatDo: the phone app of MatDo (lists on MatDo servers and in MatCloud, the cloud of the task family)
   MatDo:
     type: application
     platform: iOS

@@ -200,14 +200,14 @@ final class AppModel {
         case accountTaken(String)
     }
 
-    /// ThixCloud allowed this device for a list on this iPhone: `listID` switches the sync on for that list (nil: a new list, synced from the start). The
+    /// MatCloud allowed this device for a list on this iPhone: `listID` switches the sync on for that list (nil: a new list, synced from the start). The
     /// same list again (signing in again) only takes the new token. Another list of the same account: `LinkError.accountTaken` – nothing changes. The
     /// records of the list go up, the account's cloud list comes down (merged per field), then the list is shown.
     @discardableResult
     func linkCloud(listID: String?, server: URL, token: String, accountName: String) async throws -> Connection {
         let existing = cloudList(server: server, accountName: accountName)
         if let existing, listID == nil || existing.id == listID {
-            // signing in again (or "sign in with ThixCloud" for an account this iPhone already syncs): the same list, the new token
+            // signing in again (or "sign in with MatCloud" for an account this iPhone already syncs): the same list, the new token
             Connections.setToken(token, for: existing.id)
             stores[existing.id]?.stopLive()
             stores.removeValue(forKey: existing.id)
@@ -243,7 +243,7 @@ final class AppModel {
         return connection
     }
 
-    /// Switches the sync with ThixCloud off: the list stays on this iPhone as it is; the link and the token go (the device is signed out of the cloud).
+    /// Switches the sync with MatCloud off: the list stays on this iPhone as it is; the link and the token go (the device is signed out of the cloud).
     func unlinkCloud(_ connection: Connection) async {
         guard connection.syncsWithCloud, var changed = connections.first(where: { $0.id == connection.id }) else { return }
         if let token = Connections.token(for: connection.id), let server = connection.serverURL {

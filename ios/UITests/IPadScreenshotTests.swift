@@ -1,7 +1,7 @@
 import MatTestSupport
 import XCTest
 
-/// The iPad's layout with the demo list (`MATDO_DEMO=1`, a ThixCloud in memory; `SCREENSHOT_CLASS=IPadScreenshotTests`, on an iPad simulator of its
+/// The iPad's layout with the demo list (`MATDO_DEMO=1`, a MatCloud in memory; `SCREENSHOT_CLASS=IPadScreenshotTests`, on an iPad simulator of its
 /// own): the sidebar beside Heute, a task in the column at the right, the quick add by ⌘N, a project as a board and as a calendar across the width,
 /// ⌘2 Demnächst – held across and upright, light and dark – and a narrow window with the tabs of the phone (`MATDO_NARROW=1`).
 final class IPadScreenshotTests: IPadScreenshotCase {

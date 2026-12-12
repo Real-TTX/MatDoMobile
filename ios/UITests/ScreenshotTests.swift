@@ -1,6 +1,6 @@
 import XCTest
 
-/// Walks through MatDo and keeps a screenshot of every screen (light and dark): a ThixCloud list in memory with sample tasks (`MATDO_DEMO=1`), and with `MATDO_SERVER` + `MATDO_TOKEN` a test MatDo beside it. `SCREENSHOT_DIR` is where
+/// Walks through MatDo and keeps a screenshot of every screen (light and dark): a MatCloud list in memory with sample tasks (`MATDO_DEMO=1`), and with `MATDO_SERVER` + `MATDO_TOKEN` a test MatDo beside it. `SCREENSHOT_DIR` is where
 /// the PNGs go.
 final class ScreenshotTests: XCTestCase {
     private var environment: [String: String] { ProcessInfo.processInfo.environment }
@@ -97,7 +97,7 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         shot(app, "16-local-list" + suffix)
 
-        // the sync with ThixCloud: switched on, the sign-in opens (the demo cloud would answer – the tour stops at the address)
+        // the sync with MatCloud: switched on, the sign-in opens (the demo cloud would answer – the tour stops at the address)
         app.switches["cloudSync"].coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         XCTAssertTrue(app.textFields["server"].waitForExistence(timeout: 5))
         sleep(1)

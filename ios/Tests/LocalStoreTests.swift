@@ -2,7 +2,7 @@ import MatKit
 import XCTest
 @testable import MatDo
 
-/// A list on this iPhone: the records of a ThixCloud list in a file of their own, no account, no network.
+/// A list on this iPhone: the records of a MatCloud list in a file of their own, no account, no network.
 @MainActor
 final class LocalStoreTests: XCTestCase {
     var folder: URL!
@@ -159,7 +159,7 @@ final class LocalStoreTests: XCTestCase {
         var settings = DoSettings.defaults(by: "ANNA-PC")
         settings.fields["marker"] = "the account's"
         cloud.put("settings", "settings", .object(settings.fields))
-        let linked = Connection(id: "local-new", kind: .local, name: "ThixCloud", server: "https://\(host)", accountName: "Anna")
+        let linked = Connection(id: "local-new", kind: .local, name: "MatCloud", server: "https://\(host)", accountName: "Anna")
         let store = ListStore(connection: linked, session: FakeServerProtocol.session(), folder: folder, token: { "tok" })
         XCTAssertNil(store.data.settings, "nothing made before the cloud was read")
         await store.sync()
@@ -168,7 +168,7 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(cloud.all("projects").count, 1)
     }
 
-    func testAThixCloudListOfVersion01BecomesAListOnThisIPhoneWithTheSyncOn() throws {
+    func testAMatCloudListOfVersion01BecomesAListOnThisIPhoneWithTheSyncOn() throws {
         let json = #"[{"id":"c-1","kind":"matcloud","name":"ThixCloud","server":"https://cloud.thixapps.de","accountName":"Anna"},"#
             + #"{"id":"m-1","kind":"matdo","name":"Firma","server":"https://do.example.com"}]"#
         let list = try JSONDecoder().decode([Connection].self, from: Data(json.utf8))

@@ -217,7 +217,7 @@ private struct IDBox: Identifiable {
     let id: String
 }
 
-/// The lists of the person (this iPhone, ThixCloud, MatDo servers): only with two or more.
+/// The lists of the person (this iPhone, MatCloud, MatDo servers): only with two or more.
 struct ListSwitcher: View {
     @Environment(AppModel.self) private var model
 
