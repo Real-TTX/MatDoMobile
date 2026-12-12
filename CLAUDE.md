@@ -99,7 +99,8 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   old → `local-…` → number: widgets' actions and links, reminders, App Intents entities keep working), and what was not pushed (`dirty` against `bases`)
   as the queue: changed = `PATCH` with only the fields changed against the base (no base: against MatDo's version; a sub-task moved with its parent sends no
   `projectId`; an unpushed inbox and a record matched by name send nothing), a check-off/reopen as `complete`/`reopen` (its moved dates not sent), new
-  comments, a comment deleted here (MatDo's of the same text); made here = `POST` (a task with `clientId` = its old uuid, then its check-off and comments;
+  comments, a comment deleted here (MatDo's of the same text); made here = `POST` (a task with `clientId` = its old uuid – MatCloud's import stores the old key as the moved task's `ClientId`, so a create of a
+  task the cloud already had answers that task –, then its check-off and comments;
   a project with its `sections` – `applyAnswer` renames them by name); deleted = `DELETE`; projects, sections, labels, tasks (parents first), deletes.
   `settings` is not replayed (MatDo's keywords, `me.keywords`, changed in its web: `/Do/Account/Keywords`). Saved at once (`ListSnapshot.cloudModule`),
   then the queue and the feed as any MatDo list – `isMatDo` is true (teams, comments, MatDo's quick add and `parse` from `me.features`), `keepsRecords`
@@ -241,7 +242,9 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   (`TEST_ONLY=<class>` runs one class of the unit tests). Its own simulator on the Mac mini: "MatDo iPhone 18 Pro Max"
   (`SIM_UDID=DF678547-21C8-433A-894E-191D9E3EF725`); a worktree builds in `MAC_DIR=Development/MatDoMobile-<name>/ios`. DEBUG hooks (`Shared/Account.swift`):
   `MATDO_DEMO=1` = the list "Privat" on this iPhone, synced with the ThixCloud `DemoCloud` (a MatCloud in memory, `Shared/Debug/FakeServer.swift`, with sample tasks around
-  today – the screenshots; seeded anew every start, so the copy of the list on the iPhone of an earlier start is removed then); `MATDO_SERVER` + `MATDO_TOKEN` = the connection `test-matdo` (the token of a device sign-in of a test MatDo:
+  today – the screenshots; seeded anew every start, so the copy of the list on the iPhone of an earlier start is removed then, and so are the pages' views
+  `view.*` of `@AppStorage` unless `MATDO_KEEP=1` – kept, `test11View` found "show completed" on from the run before and failed every second run; its
+  cloud has no module: `GET /api/v1/do/me` answers 404 at once, the general sync runs); `MATDO_SERVER` + `MATDO_TOKEN` = the connection `test-matdo` (the token of a device sign-in of a test MatDo:
   `node scripts/test-token.mjs <MatDo> matdo-ios "<device name>"` in the MatDo repository – it signs in as `admin@example.com` / `Start12345`; never print
   or commit the token, keep it in the scratchpad); `MATDO_CLOUD_SERVER` + `MATDO_CLOUD_TOKEN` a test cloud; `MATDO_SHOW=<id>` shows that list;
   `MATDO_RESET=1` starts as if nothing were connected (what is added then is kept only in memory: the first start every run); `MATDO_KEEP=1` (`run` sets it) keeps them; `MATDO_APPEARANCE=dark|light`; `MATDO_NO_ASK=1` asks
