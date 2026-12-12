@@ -31,14 +31,16 @@ work; the folder "iPhone" of a phone's backup is kept) – the code keeps its on
 
 The phone app of MatDo (as the MatPhoto app is MatPhoto's); ThixDo is the desktop app of the same task family (this app was called ThixDo too until
 10.12.2026). The shared docs are ThixDo's `docs/CONCEPT.md`, `FORMAT.md` (the records = cloud items = MatDo's bodies) and `MATDO-API.md` (MatDo's
-`/api/apps/v1`; MatDo `docs/APP-API.md`). Bundle `info.schmoldt.matdo`, app group `group.info.schmoldt.matdo` (also the keychain access group),
+`/api/apps/v1`; MatDo `docs/APP-API.md`) – ThixDo's repository is MatDoDesktop now: its `FORMAT.md` and `MATDO-API.md` describe the server side, also of
+MatDo's module on MatCloud (below, MatDesign `docs/PRODUCT-MODULES.md` sections 4–5). Bundle `info.schmoldt.matdo`, app group `group.info.schmoldt.matdo` (also the keychain access group),
 MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; contract 1.26.0, branch `register-thixdo` of MatCloud), MatDo client
 `matdo-ios` (MatDo names it "MatDo für iPhone" and still accepts the old `thixdo-ios`). User agent `MatDo/<version> (ios)`. One extension: the widgets (`MatDoWidgets`, below).
 
 - **Connections** (`Shared/Account.swift`): two kinds (user 10.12.2026: "Lokal ist immer der Sync zur ThixCloud – nicht separat führen"):
   `local` = a list on this iPhone, optionally **synced with ThixCloud** (`server` = the cloud, default https://cloud.thixapps.de, + `accountName`; empty =
   not synced; `syncsWithCloud`) – like a folder of ThixDo on the desktop that MatCloud mirrors; and `matdo` (a server: the server is the truth). Several
-  local lists; at most ONE per cloud account syncs (FORMAT.md: an account has one cloud list; `isSameCloudAccount`). A `matcloud` connection of 0.1 is read
+  local lists; at most ONE per cloud account syncs (FORMAT.md: an account has one cloud list; `isSameCloudAccount`). A cloud with **MatDo's module** makes
+  that list a MatDo list on MatCloud (Store, below) – the connection stays `local` with the sync on (name, place, token and sign-in as before). A `matcloud` connection of 0.1 is read
   as `local` with the sync on (`wasCloudList`; `Connections.stored` moves its snapshot into the folder of the local lists and saves – same id, same token,
   same cursor: nothing is downloaded again). Name, address and account in the app group's defaults; the token in the keychain (`token.<id>`, the app
   group as access group); never a secret in anything that syncs. `Connections.deviceName` (Settings › This device) is `updatedBy` of what this iPhone saves.
@@ -87,6 +89,24 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   (`ensureBasics`; two devices that do it at once write the same record); another project with `isInbox` (by hand, an older client) gives its tasks to
   `inbox` – without their sections – and goes (`ListData.adoptStrayInboxes`). A MatDo list keeps MatDo's inbox (its number). Live while in front: MatDo `events` (SSE) + every
   30 s, the cloud's long poll; at the start, on returning to the app, by pull to refresh and after every change.
+  **ThixCloud with MatDo's module** (MatDesign `docs/PRODUCT-MODULES.md` sections 4–5, MatCloud PR #7; the apps ship BEFORE the server switches, so
+  both paths work): a synced list asks `GET <cloud>/api/v1/do/me` at its first sync after a start, then every `moduleInterval` (10 min) while it answers
+  404, and at once when the general sync refuses a push with 403 (after the switch `projects`/`labels`/`tasks`/`settings` take no pushes). 404 (or no
+  MatDo `me`, or a 5xx) = an older MatCloud: the general sync as above. 200 = **the move, once** (`ListStore.moveToModule` → `ModuleMove.plan`, pure,
+  `Shared/Sync/ModuleMove.swift`): `legacy-ids` (MatCloud moved the account's items at its first request to `/api/v1/do`, so `me` comes first) and MatDo's
+  full feed, then the snapshot becomes a MatDo list's – every record under MatDo's id (`legacy-ids`; MatDo has the same id; the inbox is MatDo's; a project
+  or label made here whose name MatDo has is that one; else `local-<old id>` until MatDo answers), the old ids in `idMap` (`currentID` follows
+  old → `local-…` → number: widgets' actions and links, reminders, App Intents entities keep working), and what was not pushed (`dirty` against `bases`)
+  as the queue: changed = `PATCH` with only the fields changed against the base (no base: against MatDo's version; a sub-task moved with its parent sends no
+  `projectId`; an unpushed inbox and a record matched by name send nothing), a check-off/reopen as `complete`/`reopen` (its moved dates not sent), new
+  comments, a comment deleted here (MatDo's of the same text); made here = `POST` (a task with `clientId` = its old uuid – MatCloud's import stores the old key as the moved task's `ClientId`, so a create of a
+  task the cloud already had answers that task –, then its check-off and comments;
+  a project with its `sections` – `applyAnswer` renames them by name); deleted = `DELETE`; projects, sections, labels, tasks (parents first), deletes.
+  `settings` is not replayed (MatDo's keywords, `me.keywords`, changed in its web: `/Do/Account/Keywords`). Saved at once (`ListSnapshot.cloudModule`),
+  then the queue and the feed as any MatDo list – `isMatDo` is true (teams, comments, MatDo's quick add and `parse` from `me.features`), `keepsRecords`
+  false, `MatDoAPI.cloud` = `<cloud>/api/v1/do` with the cloud's device token and `X-MatCloud-Protocol: 1` on every request (no `device/start`: the
+  sign-in stays MatCloud's); errors `{ message, field }` (MatCloud) and `{ error, message, field }` (MatDo) both read by `MatAPIError`; 401 signs the list
+  out as before. `libraries` is not touched (only kept). Switching the sync off keeps the records (MatDo's ids) and drops queue, cursor and the module.
 - **Views** (`App/Views`): tabs Heute (overdue with "Verschieben" – the swipe's `ScheduleSheet` with `many`: only the day, each task keeps its time and repetition (`Schedule.moved`) – + today) · Demnächst (14 days) · Eingang · Projekte (projects with sections,
   sub-tasks indented and foldable, labels, filters, Erledigt) · Suche (text + filter chips: priority, date, label, project, completed); the list switcher at the
   top left with two lists or more, the gear opens the settings; beside it "Ansicht" (`ViewMenu`, user 10.12.2026; `ViewOptions` per page in `@AppStorage("view.<page>")` – sort by, descending, show completed: `CompletedSection`, every check-off of the page's tasks, a repeating task's too) on Heute, Demnächst, Eingang, a project (replaces its old toggle; "Aufgaben sortieren" only with the manual order), a label and a filter (`ViewOptionsTests`, tour `test11View`). **The layout of a project** (list, board, calendar; ThixDo CONCEPT.md › A project as a list, a board or a calendar) is the first section of a project's "Ansicht" (`ViewMenu(layout:)`): the project's field `view` (`ProjectLayout`, `DoProject.layout` – a newer client's view kept and shown as the list), saved by `ListStore.updateProject` (MatDo: a `PATCH` with only `view`, which every member may send), so every device shows it. `App/Views/ProjectLayouts.swift`: `ProjectBoardView` (the title in the bar – `.inline`: the board never scrolls up, a large title stood above it for good and on the iPad left its room empty (user 11.12.2026 "zu viel Abstand oben drüber", tour `test14BoardTop`/`test15BoardTopDark`, 30–30c) –; a column per section plus "Ohne Abschnitt", most of the screen wide, snapping; `BoardCard`; a card dragged (`TaskDrag`, below) onto a card goes before it (the line, with the manual order), onto a column to its end: `update` with `sectionId` + `parentId: null` (sub-tasks along), then `reorder` of the column (`ListDrop`); the long-press menu and VoiceOver move it to the column left or right; "Spalte hinzufügen" = a new section) and `ProjectCalendarView` (month: a compact grid with dots, a tap chooses the day – its tasks and "+" below –, a tap on the chosen day adds a task there; week: a row per day with "+"; `calendar.week` of this iPhone; a task dragged onto a day = `Schedule.moved` (only this date: time and rule stay), onto "Ohne Datum" no date; later dates of a repeating task dimmed, never dragged). `Shared/Model/ProjectCalendar.swift` is a PORT of MatDo.Domain's `ProjectCalendar` (1.1; server, desktop and MatCloud take the package), held to it by `DomainFixtureTests.testCalendarFixtures` (`calendar.json`). Tests `ProjectCalendarTests`, `ProjectLayoutStoreTests`, tour `test12Layouts`/`test13LayoutsDark` (26–29). "+" on every list opens `QuickAddView` with the page's defaults (`QuickDefaults`; the text
@@ -222,13 +242,20 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   (`TEST_ONLY=<class>` runs one class of the unit tests). Its own simulator on the Mac mini: "MatDo iPhone 18 Pro Max"
   (`SIM_UDID=DF678547-21C8-433A-894E-191D9E3EF725`); a worktree builds in `MAC_DIR=Development/MatDoMobile-<name>/ios`. DEBUG hooks (`Shared/Account.swift`):
   `MATDO_DEMO=1` = the list "Privat" on this iPhone, synced with the ThixCloud `DemoCloud` (a MatCloud in memory, `Shared/Debug/FakeServer.swift`, with sample tasks around
-  today – the screenshots; seeded anew every start, so the copy of the list on the iPhone of an earlier start is removed then); `MATDO_SERVER` + `MATDO_TOKEN` = the connection `test-matdo` (the token of a device sign-in of a test MatDo:
+  today – the screenshots; seeded anew every start, so the copy of the list on the iPhone of an earlier start is removed then, and so are the pages' views
+  `view.*` of `@AppStorage` unless `MATDO_KEEP=1` – kept, `test11View` found "show completed" on from the run before and failed every second run; its
+  cloud has no module: `GET /api/v1/do/me` answers 404 at once, the general sync runs); `MATDO_SERVER` + `MATDO_TOKEN` = the connection `test-matdo` (the token of a device sign-in of a test MatDo:
   `node scripts/test-token.mjs <MatDo> matdo-ios "<device name>"` in the MatDo repository – it signs in as `admin@example.com` / `Start12345`; never print
   or commit the token, keep it in the scratchpad); `MATDO_CLOUD_SERVER` + `MATDO_CLOUD_TOKEN` a test cloud; `MATDO_SHOW=<id>` shows that list;
   `MATDO_RESET=1` starts as if nothing were connected (what is added then is kept only in memory: the first start every run); `MATDO_KEEP=1` (`run` sets it) keeps them; `MATDO_APPEARANCE=dark|light`; `MATDO_NO_ASK=1` asks
   no permission for notifications (the screenshots). `test` hands the `MATDO_*` to the unit tests: `LiveMatDoTests` then runs a quick add, change, comment,
   check-off, reopen, schedule (a day, time and rule, then none) and delete against the test MatDo (skipped without). The unit tests talk to `FakeCloud` and `FakeMatDo` (`Tests/FakeMatDo.swift`) through
-  `FakeServerProtocol` (offline, a lost answer, a push that loses, a revoked token). The tour (`UITests/ScreenshotTests.swift`): welcome, then the demo list
+  `FakeServerProtocol` (offline, a lost answer, a push that loses, a revoked token). `FakeCloud` checks `X-MatCloud-Protocol`; with `module` (a
+  `FakeMatDo` at `prefix` `/api/v1/do/`, the cloud's token) it is a MatCloud with MatDo's module: `legacy-ids`, `moveItems` at the first request there
+  (`FakeMatDo.adopt` = MatCloud's import), 403 for a push outside `libraries`; without it `/api/v1/do/…` is 404. `ModuleStoreTests`: 404 keeps the general
+  sync (asked again after the interval), the 403 of a push moves the list (replay with mapped ids, `PATCH` of only the changed field, `POST` with
+  `clientId`, `DELETE`, a check-off, a comment, nothing twice, `currentID`), a new start moves at the first sync and only once, 401, the protocol header,
+  `ModuleMove.plan` by itself. The tour (`UITests/ScreenshotTests.swift`): welcome, then the demo list
   light (`test2Tour`: Heute, quick add, Demnächst, a task, its date, the menu, Eingang, Projekte, a project, Erledigt, Suche, settings) and dark, the test
   MatDo (`test4MatDo`, skipped without it; it ADDS a task there each run), the first start on this iPhone (`test5Local`/`test6LocalDark`: welcome,
   "Auf diesem iPhone loslegen", an empty Heute, two quick adds, settings, the list's page, its switch of the sync → the sign-in), and the widgets

@@ -98,7 +98,9 @@ final class AppModel {
     func open(_ url: URL) {
         guard url.scheme == WidgetLink.scheme, let host = url.host() else { return }
         let list = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "list" }?.value
-        let id = url.pathComponents.dropFirst().first
+        // an id of the widgets' snapshot: the record may have another id now (`ListStore.currentID`)
+        let store = list.flatMap { stores[$0] } ?? current
+        let id = url.pathComponents.dropFirst().first.map { store?.currentID($0) ?? $0 }
         switch host {
         case "add": route(.add, list: list)
         case "task": if let id { route(.task(id), list: list) }
@@ -321,6 +323,7 @@ final class AppModel {
 
     func handleNotification(connection: String, task: String, action: String) {
         guard let store = stores[connection] else { return }
+        let task = store.currentID(task)
         switch action {
         case Reminders.doneAction:
             store.complete(task)

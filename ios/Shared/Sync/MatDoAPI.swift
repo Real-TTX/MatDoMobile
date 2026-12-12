@@ -4,11 +4,27 @@ import MatKit
 /// MatDo's API for apps, `/api/apps/v1` (ThixDo `docs/MATDO-API.md`): the sign-in of the device in the browser (`device/start` + `device/poll`,
 /// MatKit's `DeviceSignIn`, client `matdo-ios`), `me`, the change feed, the calls of the tasks, projects, sections, labels and comments, `parse` for the
 /// live marks, the members of a team project and `events` (Server-Sent Events). Bodies are ThixDo's format; ids are MatDo's numbers as text.
+/// **MatDo's module on MatCloud** (MatDesign `docs/PRODUCT-MODULES.md` section 4): the same calls at `<cloud>/api/v1/do` (`cloud(server:token:…)`) with
+/// the device token of MatCloud's app `do` and `X-MatCloud-Protocol: 1` on every request – the sign-in stays MatCloud's (no `device/start` there).
 struct MatDoAPI: Sendable {
     let client: MatClient
+    /// Sent with every request (MatCloud: its protocol header and the user agent).
+    let headers: [String: String]
 
     init(server: URL, token: String?, session: URLSession = .shared) {
-        client = MatClient(baseURL: Self.apiBase(server), token: token, session: session)
+        self.init(base: Self.apiBase(server), token: token, session: session)
+    }
+
+    /// The API at another base address, with headers of its own.
+    init(base: URL, token: String?, headers: [String: String] = [:], session: URLSession = .shared) {
+        client = MatClient(baseURL: base, token: token, session: session)
+        self.headers = headers
+    }
+
+    /// MatDo's module on a MatCloud: `<cloud>/api/v1/do`, the cloud's device token, `X-MatCloud-Protocol` (its device routes refuse a request without it).
+    static func cloud(server: URL, token: String?, userAgent: String, session: URLSession = .shared) -> MatDoAPI {
+        MatDoAPI(base: cloudBase(server), token: token,
+                 headers: [MatCloudClient.protocolHeader: String(MatCloudClient.protocolVersion), "User-Agent": userAgent], session: session)
     }
 
     /// `https://do.example.com` → `https://do.example.com/api/apps/v1`
@@ -16,9 +32,24 @@ struct MatDoAPI: Sendable {
         server.appendingPathComponent("api").appendingPathComponent("apps").appendingPathComponent("v1")
     }
 
+    /// `https://cloud.example.com` → `https://cloud.example.com/api/v1/do`
+    static func cloudBase(_ server: URL) -> URL {
+        server.appendingPathComponent("api").appendingPathComponent("v1").appendingPathComponent("do")
+    }
+
+    /// A request of this API: the token, JSON, and the headers of this API.
+    func request(_ path: String, method: String = "GET", query: [URLQueryItem] = [], json: Data? = nil) -> URLRequest {
+        var request = client.request(path, method: method, query: query, json: json)
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+
+        return request
+    }
+
     /// Any call: its JSON answer, nil for 204 or an empty body.
     func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: JSONValue? = nil) async throws -> JSONValue? {
-        let request = client.request(path, method: method, query: query, json: body?.encoded())
+        let request = self.request(path, method: method, query: query, json: body?.encoded())
         let (data, _) = try await client.send(request)
         guard !data.isEmpty else {
             return nil
@@ -33,6 +64,15 @@ struct MatDoAPI: Sendable {
         }
 
         return MatDoMe(json: value)
+    }
+
+    /// The keys the records had in the general sync of MatCloud's app `do` before its module moved them into MatDo (`GET legacy-ids`), with their MatDo
+    /// ids; `kind` is project, section, label or task. Empty when nothing was moved, and after 90 days.
+    func legacyIDs() async throws -> [LegacyID] {
+        (try await call("GET", "legacy-ids")?.array ?? []).compactMap { entry in
+            guard let kind = entry["kind"]?.string, let old = entry["old"]?.text, let id = entry["id"]?.text else { return nil }
+            return LegacyID(kind: kind.lowercased(), old: old, id: id)
+        }
     }
 
     /// The changes after a cursor (none: everything).
@@ -72,7 +112,7 @@ struct MatDoAPI: Sendable {
 
     /// `events`: calls `changed` for each `event: changed` until the stream ends or the task is cancelled.
     func events(_ changed: @Sendable () async -> Void) async throws {
-        var request = client.request("events")
+        var request = self.request("events")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 90
         let (bytes, response) = try await client.session.bytes(for: request)
@@ -87,6 +127,13 @@ struct MatDoAPI: Sendable {
             }
         }
     }
+}
+
+/// One entry of `GET legacy-ids`: the key a record had in the general sync of MatCloud's app `do`, and its MatDo id.
+struct LegacyID: Equatable, Sendable {
+    var kind: String
+    var old: String
+    var id: String
 }
 
 /// `GET me`: the person and what their MatDo can do.

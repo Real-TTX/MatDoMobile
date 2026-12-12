@@ -289,6 +289,14 @@ enum Connections {
                 // what a test deleted or moved stays so for the next one
                 demoFresh = true
                 try? FileManager.default.removeItem(at: ListStore.localFolder.appendingPathComponent(ListStore.fileName(demoID)))
+                if !keep {
+                    // the view of each page ("Ansicht", `@AppStorage("view.<page>")`) starts as its default too: kept, a test that switches "show
+                    // completed" on found it on at the next run and switched it off (tour test11View failed every second run on the same simulator)
+                    let defaults = UserDefaults.standard
+                    for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("view.") {
+                        defaults.removeObject(forKey: key)
+                    }
+                }
             }
 
             add(Connection(id: demoID, kind: .local, name: environment["MATDO_DEMO_NAME"] ?? "Privat", server: DemoCloud.server.absoluteString,

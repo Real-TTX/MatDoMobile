@@ -59,11 +59,13 @@ final class WidgetSync {
     static func apply(_ actions: [WidgetAction], stores: [String: ListStore]) -> Int {
         var made = 0
         for action in actions {
-            guard let store = stores[action.list], let task = store.data.tasks[action.task], !task.isCompleted, task.dueDate == action.due else {
+            // the id the widget showed may have changed meanwhile (MatDo's number of a task made here, a ThixCloud list moved onto MatDo's module)
+            guard let store = stores[action.list], case let id = store.currentID(action.task), let task = store.data.tasks[id], !task.isCompleted,
+                  task.dueDate == action.due else {
                 continue
             }
 
-            store.complete(action.task)
+            store.complete(id)
             made += 1
         }
 

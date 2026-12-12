@@ -119,7 +119,11 @@ extension URLRequest {
 
 /// MatCloud in memory: the sign-in in the browser (confirmed at the first poll), the account and the general sync with its rules – the last writer wins
 /// by `updatedAt`, a push that lost gets the winner, every change the next revision, the long poll answers at once when something comes. The unit tests
-/// talk to it, and `MATDO_DEMO=1` makes it the cloud of a demo list with sample tasks (the screenshots).
+/// talk to it, and `MATDO_DEMO=1` makes it the cloud of a demo list with sample tasks (the screenshots). Every request after the sign-in must carry
+/// `X-MatCloud-Protocol: 1` (MatCloud's device routes refuse one without). **MatDo's module** (`module`, MatDesign `docs/PRODUCT-MODULES.md` section 4):
+/// without one `/api/v1/do/…` answers 404 (an older MatCloud); with one it answers `legacy-ids` itself and hands every other call to the module (a MatDo
+/// in memory at that prefix, the tests' `FakeMatDo`), `moveItems` runs at the first such request (the server moves the account's items), and the general
+/// sync takes pushes only into `libraries` (403 for `projects`, `labels`, `tasks`, `settings`).
 final class FakeCloud: FakeServer, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: SyncItem] = [:]
@@ -133,6 +137,14 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
     var app = "do"
     /// Runs once right before the next push is applied.
     var beforePush: (@Sendable () -> Void)?
+    /// MatDo's module: its app API at `/api/v1/do` (nil: an older MatCloud).
+    var module: FakeServer?
+    /// `GET /api/v1/do/legacy-ids`: the old keys of the moved items with their MatDo ids.
+    var legacyIDs: [JSONValue] = []
+    /// The move of the account's items into the module, at the first request to `/api/v1/do` (once).
+    var moveItems: (@Sendable () -> Void)?
+    /// The requests to `/api/v1/do` (`GET me` …), tests.
+    private var moduleCalls: [String] = []
 
     func handle(_ request: URLRequest, body: Data, reply: @escaping @Sendable (FakeReply) -> Void) {
         if offline {
@@ -160,6 +172,36 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
 
         guard let token = request.bearer, lock.withLock({ tokens.contains(token) }) else {
             reply(.error(401, "Anmeldung abgelehnt."))
+            return
+        }
+
+        guard request.value(forHTTPHeaderField: MatCloudClient.protocolHeader) == String(MatCloudClient.protocolVersion) else {
+            reply(.json(400, ["message": "Diese App spricht das Protokoll der MatCloud nicht.", "field": .null]))
+            return
+        }
+
+        if path == "do" || path.hasPrefix("do/") {
+            let method = request.httpMethod ?? "GET"
+            let (module, move): (FakeServer?, (@Sendable () -> Void)?) = lock.withLock {
+                moduleCalls.append("\(method) \(path)")
+                let current = self.module
+                let move = current == nil ? nil : moveItems
+                if current != nil { moveItems = nil }
+                return (current, move)
+            }
+
+            guard let module else {
+                reply(.json(404, ["message": "Nicht gefunden.", "field": .null]))
+                return
+            }
+
+            move?()
+            if method == "GET" && path == "do/legacy-ids" {
+                reply(.json(200, .array(lock.withLock { legacyIDs })))
+            } else {
+                module.handle(request, body: body, reply: reply)
+            }
+
             return
         }
 
@@ -194,6 +236,12 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
             struct Body: Decodable { let items: [SyncItem] }
             guard let pushed = try? JSONDecoder().decode(Body.self, from: body) else {
                 reply(.error(400, "Ungültige Anfrage."))
+                return
+            }
+
+            // with MatDo's module the general sync of `do` keeps only `libraries`
+            if lock.withLock({ module != nil }), pushed.items.contains(where: { $0.collection != "libraries" }) {
+                reply(.json(403, ["message": "Bitte die App aktualisieren: MatDo braucht eine neuere Version.", "field": .null]))
                 return
             }
 
@@ -278,6 +326,13 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
     }
 
     var latest: Int64 { lock.withLock { revision } }
+
+    /// Every item of a collection, deleted ones too (the move of the module reads them).
+    func items(_ collection: String) -> [SyncItem] {
+        lock.withLock { items.values.filter { $0.collection == collection } }
+    }
+
+    var calledModule: [String] { lock.withLock { moduleCalls } }
 }
 
 /// The demo list of the screenshots (`MATDO_DEMO=1`): a cloud in memory with sample projects, labels and tasks around today.
