@@ -85,7 +85,9 @@ struct KeywordsView: View {
                 Section {
                     if let server = store.connection.serverURL {
                         Button("Change them in MatDo") {
-                            openURL(server.appendingPathComponent("Account").appendingPathComponent("Keywords"))
+                            // MatDo's module on MatCloud has its pages under /Do
+                            let web = store.isCloud ? server.appendingPathComponent("Do") : server
+                            openURL(web.appendingPathComponent("Account").appendingPathComponent("Keywords"))
                         }
                     }
                 } footer: {

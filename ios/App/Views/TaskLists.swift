@@ -617,7 +617,7 @@ struct CompletedRow: View {
                             .labelStyle(.compactMeta)
                     }
 
-                    if let by = entry.completion.by, store.connection.kind == .matdo {
+                    if let by = entry.completion.by, store.isMatDo {
                         Text(by)
                     }
                 }

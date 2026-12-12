@@ -27,7 +27,8 @@ struct PendingOp: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// What the app keeps of a list between starts (Application Support, one file per connection): the records, and what its sync needs – the cursor and
-/// the queue of a MatDo list, the latest revision, the bases and the changes not pushed yet of a ThixCloud list.
+/// the queue of a MatDo list, the latest revision, the bases and the changes not pushed yet of a ThixCloud list (until its cloud has MatDo's module:
+/// then it keeps what a MatDo list keeps).
 struct ListSnapshot: Codable, Sendable {
     static let currentSchema = 1
 
@@ -51,6 +52,9 @@ struct ListSnapshot: Codable, Sendable {
     var libraries: [String: JSONValue] = [:]
     /// The sync with ThixCloud was just switched on: after the first pull the settings and the inbox go up if the cloud has none.
     var linkBasics = false
+    /// The cloud has MatDo's module (`GET /api/v1/do/me` answered): the list was moved once (`ModuleMove`) and is a MatDo list on MatCloud since – the
+    /// fields of MatDo above (cursor, queue, `idMap`, `me`) count, those of the general sync are empty (only `libraries` is kept).
+    var cloudModule = false
 
     init() {}
 
@@ -68,6 +72,7 @@ struct ListSnapshot: Codable, Sendable {
         dirty = try c.decodeIfPresent([String: Date].self, forKey: .dirty) ?? [:]
         libraries = try c.decodeIfPresent([String: JSONValue].self, forKey: .libraries) ?? [:]
         linkBasics = try c.decodeIfPresent(Bool.self, forKey: .linkBasics) ?? false
+        cloudModule = try c.decodeIfPresent(Bool.self, forKey: .cloudModule) ?? false
     }
 
     static func key(_ collection: String, _ id: String) -> String {
