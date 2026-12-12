@@ -3,8 +3,8 @@ import Foundation
 import MatKit
 
 // Siri, Shortcuts and Spotlight: the intents of the app run in the app's process (iOS starts it in the background when it is not running – nothing is
-// shown), so they read and change the lists through the same stores as the app: a list on this iPhone at once, a ThixCloud or MatDo list too, its sync
-// (the queue of MatDo, the dirty records of ThixCloud) takes it to the server – a moment later or when the network is back.
+// shown), so they read and change the lists through the same stores as the app: a list on this iPhone at once, a MatCloud or MatDo list too, its sync
+// (the queue of MatDo, the dirty records of MatCloud) takes it to the server – a moment later or when the network is back.
 
 /// The lists the intents see: the app's stores (the tests give their own).
 @MainActor

@@ -35,8 +35,8 @@ The phone app of MatDo (as the MatPhoto app is MatPhoto's); ThixDo is the deskto
 MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; contract 1.26.0, branch `register-thixdo` of MatCloud), MatDo client
 `matdo-ios` (MatDo names it "MatDo für iPhone" and still accepts the old `thixdo-ios`). User agent `MatDo/<version> (ios)`. One extension: the widgets (`MatDoWidgets`, below).
 
-- **Connections** (`Shared/Account.swift`): two kinds (user 10.12.2026: "Lokal ist immer der Sync zur ThixCloud – nicht separat führen"):
-  `local` = a list on this iPhone, optionally **synced with ThixCloud** (`server` = the cloud, default https://cloud.thixapps.de, + `accountName`; empty =
+- **Connections** (`Shared/Account.swift`): two kinds (user 10.12.2026: "Lokal ist immer der Sync zur MatCloud – nicht separat führen"):
+  `local` = a list on this iPhone, optionally **synced with MatCloud** (`server` = the cloud, default https://cloud.thixapps.de, + `accountName`; empty =
   not synced; `syncsWithCloud`) – like a folder of ThixDo on the desktop that MatCloud mirrors; and `matdo` (a server: the server is the truth). Several
   local lists; at most ONE per cloud account syncs (FORMAT.md: an account has one cloud list; `isSameCloudAccount`). A `matcloud` connection of 0.1 is read
   as `local` with the sync on (`wasCloudList`; `Connections.stored` moves its snapshot into the folder of the local lists and saves – same id, same token,
@@ -58,8 +58,8 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   `Tests/QuickAddParserTests.swift` carries MatDo's `QuickAddParserTests` and `RecurrenceTests` with the same expected results (Monday 19 Oct 2026, 10:00).
   `RecurrenceText` = MatDo's `Recurrence.Describe` (its texts `Recurrence.*` as keys), `DayText` the dates in words.
 - **Lists on this iPhone** (kind `local`): the first start offers "Auf diesem iPhone loslegen" first (`WelcomeView`, one tap = `AppModel.startLocal`,
-  named "Mein iPhone", Heute opens), then "Mit ThixCloud anmelden" (a new local list with the sync on at once) and "MatDo-Server verbinden"; Settings ›
-  Lists adds the same three. `LocalListView`: name, tasks, the switch "Mit ThixCloud synchronisieren" (on = `SignInView(target: .cloud(listID:))`, the
+  named "Mein iPhone", Heute opens), then "Mit MatCloud anmelden" (a new local list with the sync on at once) and "MatDo-Server verbinden"; Settings ›
+  Lists adds the same three. `LocalListView`: name, tasks, the switch "Mit MatCloud synchronisieren" (on = `SignInView(target: .cloud(listID:))`, the
   sign-in in the browser → `AppModel.linkCloud`; off = `unlinkCloud` after a question: the device signs out of the cloud (`logout`), token and link go,
   the list stays as it is), with the sync on the account, last sync, changes waiting, "Sync now"; delete (asks; the file goes – with the sync on the cloud
   list stays). `linkCloud`: the same list again = only the new token; another list already synced with that account = `LinkError.accountTaken` (the new
@@ -73,16 +73,16 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   `Library/Application Support/Lists/<id>.json` (`ListStore.localFolder`; the app's own folder without an app group; MatDo lists stay in the app's own
   Application Support). Writes are chained (`writing`), `flush()` waits for them, `forget()` deletes the file and stops every later write.
 - **Store** (`Shared/Sync/ListStore.swift`, one per connection, all of them loaded): a snapshot in Application Support/Lists/<id>.json (`ListSnapshot`:
-  the records; MatDo: cursor, queue, `idMap`, `me`; ThixCloud: `latest`, `bases`, `dirty`). Every change is made locally at once (it works offline) and then
+  the records; MatDo: cursor, queue, `idMap`, `me`; MatCloud: `latest`, `bases`, `dirty`). Every change is made locally at once (it works offline) and then
   synced. **MatDo**: the queue of calls (`PendingOp`: method, path, body) replayed in order before the feed is read – a record made here has the id
   `local-<clientId>` until MatDo answers (later calls with that id are sent with MatDo's number); creates carry a `clientId` (`POST tasks`, `tasks/quick`), so
   a lost answer never makes a task twice; a network failure, 408, 429 or 5xx stops the queue (sent again later), another 4xx drops the change with MatDo's
   message (alert "Nicht gesichert") and reads the whole list again; 401 = the list is signed out (`SyncState.signedOut`, the token is deleted, an alert
   offers the sign-in). The quick add of a MatDo list is MatDo's (`POST tasks/quick` with the page's defaults; the task shown at once is the local parser's);
   the live marks ask `POST parse` 350 ms after typing and fall back to the local parser. Feed: `changes?since=`, `full: true` replaces everything, else the
-  newer revision wins, `deleted` removes. **ThixCloud** (a local list with the sync on): items of app `do` (`projects`, `labels`, `tasks`, `settings`; `libraries` only kept): pull
+  newer revision wins, `deleted` removes. **MatCloud** (a local list with the sync on): items of app `do` (`projects`, `labels`, `tasks`, `settings`; `libraries` only kept): pull
   (`allChanges`), then push the dirty items; an item changed here and there is merged on the pull; a push that lost gets `current`, is merged against its
-  base and pushed again with an `updatedAt` after the winner's; a delete is a tombstone. The inbox of a ThixCloud list has the fixed id `inbox`
+  base and pushed again with an `updatedAt` after the winner's; a delete is a tombstone. The inbox of a MatCloud list has the fixed id `inbox`
   (FORMAT.md; stored name "Eingang", shown in the language of the app): made, with MatDo's default keywords, once the cloud was read without them
   (`ensureBasics`; two devices that do it at once write the same record); another project with `isInbox` (by hand, an older client) gives its tasks to
   `inbox` – without their sections – and goes (`ListData.adoptStrayInboxes`). A MatDo list keeps MatDo's inbox (its number). Live while in front: MatDo `events` (SSE) + every
@@ -165,7 +165,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   task today, midnight; "Aufgabe hinzufügen" (small, circular: `matdo://add`). The check of a row = `Button(intent: CompleteTaskIntent)` – it runs in
   the extension: a `WidgetAction` file (`Widgets/Actions/<ms>-<id>.json`: list, task, the date shown) + a Darwin notification; the widget leaves the task
   out at once (`hiddenTasks`); the app (`AppModel.applyWidgetActions`: at the start, on becoming active, on the notification) makes it through the
-  list's store (`WidgetSync.apply`: only a task still open with that date – a repeating one is not checked off twice), so local, ThixCloud and MatDo
+  list's store (`WidgetSync.apply`: only a task still open with that date – a repeating one is not checked off twice), so local, MatCloud and MatDo
   lists get their rules, sync and queue. Controls (iOS 18): "Aufgabe hinzufügen" (`OpenQuickAddIntent`) and "Heute" (`OpenTodayIntent`), both
   `openAppWhenRun` (run in the app: `AppModel.route`). Links `matdo://today|upcoming|inbox|add`, `matdo://task/<id>`, `matdo://project|label/<id>`, all
   with `?list=<id>` (`AppModel.open` → `route` → `MainView.follow`; `matdo://project|label/<id>` push that page on the tab Projekte – `ProjectsPage`,
@@ -174,7 +174,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
 - **Siri, Shortcuts, Spotlight** (`App/Intents`, `App/Shortcuts.swift`; app only – the intents run in the app's process, which iOS starts in the
   background, so they need no open app and no network: they read and change the lists through the same stores – `IntentLists.live` = `AppModel`'s
   stores, the tests set `IntentLists.override`; a change is saved, then `IntentLists.settle` waits ≤ 6 s for the sync (offline the MatDo queue / the dirty
-  ThixCloud records keep it), then widgets and reminders). Entities (`Entities.swift`, ids `<list>|<record>`): `TaskEntity` (`@Property` title, due –
+  MatCloud records keep it), then widgets and reminders). Entities (`Entities.swift`, ids `<list>|<record>`): `TaskEntity` (`@Property` title, due –
   with its time –, project, list, priority, labels, deadline, description, repetition, completed, link `matdo://task/…`; `EntityStringQuery` over title
   and description, suggested = the open ones, nearest first; a `local-…` id of a MatDo task finds MatDo's number later: `ListStore.currentID`),
   `ProjectEntity` (inbox first, team projects say "Team X"), `SectionEntity`, `LabelEntity` (`<list>|+<name>` = a new label the shortcut makes – offered
@@ -193,13 +193,13 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   week/a date/no date via `Schedule.resolve`: time and rule stay), **`OpenProjectIntent`**/**`OpenTaskIntent`** (`OpenIntent`, `AppModel.route`
   `.project`/`.task`). `MatDoShortcuts`: 9 App Shortcuts, at most one parameter per phrase (an entity or an enum), `updateAppShortcutParameters` on
   `reload` and in the background; German phrases in `Resources/de.lproj/AppShortcuts.strings` (`${applicationName}`, `${list}` …), the summaries in
-  `Localizable.strings` as `${name}`. Errors: `ShortcutError`. "Liste" stays the word (a list may live only on this iPhone or in ThixCloud – not a server).
+  `Localizable.strings` as `${name}`. Errors: `ShortcutError`. "Liste" stays the word (a list may live only on this iPhone or in MatCloud – not a server).
 - Strings: as MatPhoto (English keys, `Resources/de.lproj`, plurals in the stringsdicts; the extension: `Widgets/de.lproj`, and `Shared/Widget` in both
   tables); `check-strings.mjs` checks every app (also App Intents titles, `IntentDescription`, `@Property`, parameter descriptions, `Summary` with its
   `${parameter}`s, `.configurationDisplayName`, `dialog:` … and the `phrases:` of App Shortcuts against `AppShortcuts.strings`).
-- Decisions: one cloud list per cloud account (FORMAT.md) – ThixCloud is the sync of a list on this iPhone, not a list of its own; a MatDo list never makes projects from the text (`allowNewProjects` false, as MatDo's dialog);
+- Decisions: one cloud list per cloud account (FORMAT.md) – MatCloud is the sync of a list on this iPhone, not a list of its own; a MatDo list never makes projects from the text (`allowNewProjects` false, as MatDo's dialog);
   label names have no spaces (MatDo makes them `-`); the inbox is shown as "Eingang"/"Inbox" whatever its stored name; teams exist only on a MatDo server
-  (a local or ThixCloud list shows none – never faked); the keywords of a MatDo account are changed in its web.
+  (a local or MatCloud list shows none – never faked); the keywords of a MatDo account are changed in its web.
 
 ## Build / test
 
@@ -221,7 +221,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
 - **MatDo**: `scripts/mac.sh test|screenshots|run|archive`
   (`TEST_ONLY=<class>` runs one class of the unit tests). Its own simulator on the Mac mini: "MatDo iPhone 18 Pro Max"
   (`SIM_UDID=DF678547-21C8-433A-894E-191D9E3EF725`); a worktree builds in `MAC_DIR=Development/MatDoMobile-<name>/ios`. DEBUG hooks (`Shared/Account.swift`):
-  `MATDO_DEMO=1` = the list "Privat" on this iPhone, synced with the ThixCloud `DemoCloud` (a MatCloud in memory, `Shared/Debug/FakeServer.swift`, with sample tasks around
+  `MATDO_DEMO=1` = the list "Privat" on this iPhone, synced with `DemoCloud` (a MatCloud in memory, `Shared/Debug/FakeServer.swift`, with sample tasks around
   today – the screenshots; seeded anew every start, so the copy of the list on the iPhone of an earlier start is removed then); `MATDO_SERVER` + `MATDO_TOKEN` = the connection `test-matdo` (the token of a device sign-in of a test MatDo:
   `node scripts/test-token.mjs <MatDo> matdo-ios "<device name>"` in the MatDo repository – it signs in as `admin@example.com` / `Start12345`; never print
   or commit the token, keep it in the scratchpad); `MATDO_CLOUD_SERVER` + `MATDO_CLOUD_TOKEN` a test cloud; `MATDO_SHOW=<id>` shows that list;
@@ -240,7 +240,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with ThixDo; con
   the keywords, light and dark – every screen fails on English words left in German (`german(_:)`). `ParityMatDoTests`/`ParityLocalTests` (order, sections,
   a team project, rotation, archive, labels, Mir zugewiesen, teams and plan, keywords of a local list); `LiveMatDoTests.testATeamWithAProjectARotationAndItsPlan`
   (skipped without `teamAdmin`). `ScheduleTests` (quick days, resolve, changes), `TaskActionStoreTests` (delete with the sub-tasks in a local list –
-  a restart, the widgets' snapshot –, a ThixCloud list – tombstones –, a MatDo list – a change queued before the delete –; schedule in all three). `LocalStoreTests`: a new list, quick add, a repeating check-off, a restart,
+  a restart, the widgets' snapshot –, a MatCloud list – tombstones –, a MatDo list – a change queued before the delete –; schedule in all three). `LocalStoreTests`: a new list, quick add, a repeating check-off, a restart,
   deleting, switching the sync on (push, the cloud list down, the account's keywords stay) and off, a new synced list, the migration of 0.1, one list per
   account; `WidgetTests`: the snapshot, the views, a check-off in a widget made once by the store, the links; `ShortcutTests` (the intents' `run`/`perform`:
   add with project, section, labels – a new one –, priority, date, deadline, description on this iPhone; the text alone; a repetition in words; refusals

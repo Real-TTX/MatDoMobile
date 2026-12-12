@@ -43,13 +43,13 @@ screen and an iPhone held across keep the layout of the phone.
 
 <p align="center">
   <img src="docs/images/01-welcome.png" width="190" alt="The first start: on this iPhone, no account">
-  <img src="docs/images/16-local-list.png" width="190" alt="A list on this iPhone, its sync with ThixCloud">
+  <img src="docs/images/16-local-list.png" width="190" alt="A list on this iPhone, its sync with MatCloud">
   <img src="docs/images/17-widgets.png" width="190" alt="The widgets: Today, Upcoming, Add task">
   <img src="docs/images/18-widgets-lock.png" width="190" alt="The lock screen: inline, circular, rectangular">
 </p>
 
 The phone app of [MatDo](https://github.com/Real-TTX/MatDo) – its sister on Windows and macOS is ThixDo. A list lives **on this iPhone**
-(one tap at the first start, no account) – and, if you switch it on, syncs with **ThixCloud** (then it is the same list as ThixDo's on your computers) –
+(one tap at the first start, no account) – and, if you switch it on, syncs with **MatCloud** (then it is the same list as ThixDo's on your computers) –
 or on your own **MatDo** server (with its teams and its quick add); you can have several and switch at the top left. One line becomes a task, read as MatDo reads it – German and English, dates, times, repetitions, `#Projekt`, `/Abschnitt`, `@label`,
 `p1`–`p4`, `{Frist}` and your keywords –, with what it read marked in the text. Heute, Demnächst, Eingang, Projekte with sections and sub-tasks, labels,
 filters, search and Erledigt; swipe right to complete, left to schedule (*Planen*: today, tomorrow, later this week, the weekend, next week – each with its day –, any day in the calendar, a time, a repetition) or delete, a long press for the menu. Everything works offline and goes up when
@@ -60,7 +60,7 @@ right there), "Add task" in Control Center, and Siri: "Aufgabe zu MatDo hinzufü
 | | |
 |---|---|
 | Bundle | `info.schmoldt.matdo`, app group `group.info.schmoldt.matdo` |
-| Sign-in | none for a list on this iPhone; for its sync in the browser: ThixCloud app `do`; MatDo client `matdo-ios` |
+| Sign-in | none for a list on this iPhone; for its sync in the browser: MatCloud app `do`; MatDo client `matdo-ios` |
 | Widgets | `info.schmoldt.matdo.widgets` (same app group) |
 
 **On the iPad** the tabs become a sidebar as in Reminders: Heute, Demnächst and Eingang with their numbers, Suche, the projects, labels and filters

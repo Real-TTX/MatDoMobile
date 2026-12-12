@@ -27,7 +27,7 @@ extension KeywordKind {
 }
 
 /// The keywords of a list (MatDo's Einstellungen › Schlüsselwörter): words the quick add reads as a kind, e.g. "Projekt EIMER". A list on this iPhone
-/// changes them here (with the sync of ThixCloud: those of the account, ThixDo reads them too); a MatDo list shows MatDo's – they are changed in its
+/// changes them here (with the sync of MatCloud: those of the account, ThixDo reads them too); a MatDo list shows MatDo's – they are changed in its
 /// web. "Try it" reads a line with them.
 struct KeywordsView: View {
     let store: ListStore

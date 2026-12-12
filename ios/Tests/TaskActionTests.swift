@@ -73,7 +73,7 @@ final class ScheduleTests: XCTestCase {
     }
 }
 
-/// Deleting and scheduling through the store, in every kind of list: on this iPhone, synced with ThixCloud, a MatDo – the task goes with its
+/// Deleting and scheduling through the store, in every kind of list: on this iPhone, synced with MatCloud, a MatDo – the task goes with its
 /// sub-tasks, here and on the server, and stays gone (a restart, the widgets' snapshot, MatDo's answer to an earlier change).
 @MainActor
 final class TaskActionStoreTests: XCTestCase {
@@ -106,7 +106,7 @@ final class TaskActionStoreTests: XCTestCase {
     }
 
     private func synced() -> ListStore {
-        let connection = Connection(id: "actions-cloud", kind: .local, name: "ThixCloud", server: "https://actions-cloud.test", accountName: "Anna")
+        let connection = Connection(id: "actions-cloud", kind: .local, name: "MatCloud", server: "https://actions-cloud.test", accountName: "Anna")
         let store = ListStore(connection: connection, session: FakeServerProtocol.session(), folder: nil, token: { "tok" })
         store.today = { self.today }
         return store
@@ -144,7 +144,7 @@ final class TaskActionStoreTests: XCTestCase {
         XCTAssertNotNil(again.data.tasks[other])
     }
 
-    func testDeletingInAListSyncedWithThixCloudLeavesTombstones() async throws {
+    func testDeletingInAListSyncedWithMatCloudLeavesTombstones() async throws {
         let store = synced()
         await store.sync()
         let parent = try XCTUnwrap(store.quickAdd("Umzug planen"))
@@ -216,7 +216,7 @@ final class TaskActionStoreTests: XCTestCase {
         XCTAssertNil(matdo.data.tasks[task]?.dueDate)
         XCTAssertNil(matdo.data.tasks[task]?.dueTime)
 
-        // ThixCloud: the record goes up
+        // MatCloud: the record goes up
         let cloudStore = synced()
         await cloudStore.sync()
         let up = try XCTUnwrap(cloudStore.quickAdd("Packliste"))

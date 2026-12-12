@@ -19,7 +19,7 @@ enum MarkColor {
 /// The quick add, as MatDo's dialog (`_QuickAdd`, `quickadd.js`) and Todoist's: one line read as a task – the parts the parser found are marked in the
 /// text and shown as chips below, the x of a chip leaves those words in the title –, a description, and the buttons for what is easier to pick than to
 /// type: the date (the schedule sheet of the swipe), the priority, labels, the deadline and, at the foot, the project with its sections; what was picked by
-/// hand wins over the text (`QuickChoices`). Typing `#`, `@` or `/` offers projects, labels and sections. A ThixCloud list reads the text with the parser
+/// hand wins over the text (`QuickChoices`). Typing `#`, `@` or `/` offers projects, labels and sections. A MatCloud list reads the text with the parser
 /// of the app; a MatDo list asks MatDo (`parse`, a moment after typing; offline or with a part switched off the app's parser stands in) and adds through
 /// MatDo. Return adds and stays open for the next one (in the same project).
 struct QuickAddView: View {

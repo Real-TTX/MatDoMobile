@@ -51,24 +51,24 @@
 		</dict>
 	</dict>
 	<!-- device: begin -->
-	<key>A list on this iPhone needs no account; with the sync of ThixCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams.</key>
+	<key>A list on this iPhone needs no account; with the sync of MatCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Eine Liste auf diesem iPhone braucht kein Konto; mit dem Sync der ThixCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.</string>
+			<string>Eine Liste auf diesem iPhone braucht kein Konto; mit dem Sync der MatCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.</string>
 			<key>ipad</key>
-			<string>Eine Liste auf diesem iPad braucht kein Konto; mit dem Sync der ThixCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.</string>
+			<string>Eine Liste auf diesem iPad braucht kein Konto; mit dem Sync der MatCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.</string>
 		</dict>
 	</dict>
-	<key>A list on this iPhone that syncs with ThixCloud: the same tasks as with ThixDo on your computers.</key>
+	<key>A list on this iPhone that syncs with MatCloud: the same tasks as with ThixDo on your computers.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Eine Liste auf diesem iPhone, die mit der ThixCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.</string>
+			<string>Eine Liste auf diesem iPhone, die mit der MatCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.</string>
 			<key>ipad</key>
-			<string>Eine Liste auf diesem iPad, die mit der ThixCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.</string>
+			<string>Eine Liste auf diesem iPad, die mit der MatCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.</string>
 		</dict>
 	</dict>
 	<key>Add a list on this iPhone</key>
@@ -91,14 +91,14 @@
 			<string>Löscht die Liste und ihre Aufgaben von diesem iPad. Das lässt sich nicht rückgängig machen.</string>
 		</dict>
 	</dict>
-	<key>Deletes the list from this iPhone; in ThixCloud it stays.</key>
+	<key>Deletes the list from this iPhone; in MatCloud it stays.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Löscht die Liste von diesem iPhone; in der ThixCloud bleibt sie.</string>
+			<string>Löscht die Liste von diesem iPhone; in der MatCloud bleibt sie.</string>
 			<key>ipad</key>
-			<string>Löscht die Liste von diesem iPad; in der ThixCloud bleibt sie.</string>
+			<string>Löscht die Liste von diesem iPad; in der MatCloud bleibt sie.</string>
 		</dict>
 	</dict>
 	<key>Its tasks stay on this iPhone; no account needed.</key>
@@ -151,14 +151,14 @@
 			<string>Neue Liste auf diesem iPad</string>
 		</dict>
 	</dict>
-	<key>No account: your tasks stay on this iPhone. You can switch on the sync with ThixCloud later.</key>
+	<key>No account: your tasks stay on this iPhone. You can switch on the sync with MatCloud later.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. Den Sync mit der ThixCloud kannst du später einschalten.</string>
+			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. Den Sync mit der MatCloud kannst du später einschalten.</string>
 			<key>ipad</key>
-			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPad. Den Sync mit der ThixCloud kannst du später einschalten.</string>
+			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPad. Den Sync mit der MatCloud kannst du später einschalten.</string>
 		</dict>
 	</dict>
 	<key>On this iPhone</key>
@@ -231,14 +231,14 @@
 			<string>Die Cloud nimmt dieses iPad nicht mehr an (es wurde aus den Geräten deines Kontos entfernt). Bitte melde es neu an.</string>
 		</dict>
 	</dict>
-	<key>The list is kept on this iPhone (and in its backup) – with the sync also in ThixCloud.</key>
+	<key>The list is kept on this iPhone (and in its backup) – with the sync also in MatCloud.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Die Liste liegt auf diesem iPhone (und in seinem Backup) – mit dem Sync auch in der ThixCloud.</string>
+			<string>Die Liste liegt auf diesem iPhone (und in seinem Backup) – mit dem Sync auch in der MatCloud.</string>
 			<key>ipad</key>
-			<string>Die Liste liegt auf diesem iPad (und in seinem Backup) – mit dem Sync auch in der ThixCloud.</string>
+			<string>Die Liste liegt auf diesem iPad (und in seinem Backup) – mit dem Sync auch in der MatCloud.</string>
 		</dict>
 	</dict>
 	<key>The list is the cloud list of this account – the same as with ThixDo on your computers. Switched off, it stays on this iPhone as it is.</key>
@@ -251,14 +251,14 @@
 			<string>Die Liste ist die Cloud-Liste dieses Kontos – dieselbe wie mit ThixDo auf deinen Computern. Ausgeschaltet bleibt sie so, wie sie ist, auf diesem iPad.</string>
 		</dict>
 	</dict>
-	<key>The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in ThixCloud.</key>
+	<key>The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in MatCloud.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Die Liste bleibt so, wie sie ist, auf diesem iPhone; das iPhone wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der ThixCloud.</string>
+			<string>Die Liste bleibt so, wie sie ist, auf diesem iPhone; das iPhone wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der MatCloud.</string>
 			<key>ipad</key>
-			<string>Die Liste bleibt so, wie sie ist, auf diesem iPad; das iPad wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der ThixCloud.</string>
+			<string>Die Liste bleibt so, wie sie ist, auf diesem iPad; das iPad wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der MatCloud.</string>
 		</dict>
 	</dict>
 	<key>The tasks stay on the server; the iPhone forgets the list and its changes that did not go up yet.</key>
@@ -311,14 +311,14 @@
 			<string>Du erlaubst dieses iPad in der Cloud im Browser. Die App sieht dein Passwort nie.</string>
 		</dict>
 	</dict>
-	<key>Your tasks – on this iPhone, in ThixCloud or on your own MatDo.</key>
+	<key>Your tasks – on this iPhone, in MatCloud or on your own MatDo.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Deine Aufgaben – auf diesem iPhone, in der ThixCloud oder auf deinem eigenen MatDo.</string>
+			<string>Deine Aufgaben – auf diesem iPhone, in der MatCloud oder auf deinem eigenen MatDo.</string>
 			<key>ipad</key>
-			<string>Deine Aufgaben – auf diesem iPad, in der ThixCloud oder auf deinem eigenen MatDo.</string>
+			<string>Deine Aufgaben – auf diesem iPad, in der MatCloud oder auf deinem eigenen MatDo.</string>
 		</dict>
 	</dict>
 	<!-- device: end -->

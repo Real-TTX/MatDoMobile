@@ -51,7 +51,7 @@ struct SettingsView: View {
                     Button {
                         adding = .cloud(listID: nil)
                     } label: {
-                        Label("Sign in with ThixCloud", systemImage: "plus")
+                        Label("Sign in with MatCloud", systemImage: "plus")
                     }
                     .accessibilityIdentifier("addCloud")
                     Button {
@@ -63,7 +63,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Lists")
                 } footer: {
-                    Text("A list on this iPhone needs no account; with the sync of ThixCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams.")
+                    Text("A list on this iPhone needs no account; with the sync of MatCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams.")
                 }
 
                 if let store = model.current {
@@ -336,7 +336,7 @@ struct ConnectionView: View {
     }
 }
 
-/// A list on this iPhone: its name, what it holds, the sync with ThixCloud (switched on by a sign-in in the browser, off keeps the list here), deleting it.
+/// A list on this iPhone: its name, what it holds, the sync with MatCloud (switched on by a sign-in in the browser, off keeps the list here), deleting it.
 struct LocalListView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -365,7 +365,7 @@ struct LocalListView: View {
                     }
                 }
             } footer: {
-                Text("The list is kept on this iPhone (and in its backup) – with the sync also in ThixCloud.")
+                Text("The list is kept on this iPhone (and in its backup) – with the sync also in MatCloud.")
             }
 
             Section {
@@ -376,7 +376,7 @@ struct LocalListView: View {
                         confirmUnlink = true
                     }
                 })) {
-                    Label("Sync with ThixCloud", systemImage: "icloud")
+                    Label("Sync with MatCloud", systemImage: "icloud")
                 }
                 .disabled(unlinking)
                 .accessibilityIdentifier("cloudSync")
@@ -402,11 +402,11 @@ struct LocalListView: View {
                     }
                 }
             } header: {
-                Text("ThixCloud")
+                Text("MatCloud")
             } footer: {
                 Text(current.syncsWithCloud
                      ? String(localized: "The list is the cloud list of this account – the same as with ThixDo on your computers. Switched off, it stays on this iPhone as it is.")
-                     : String(localized: "Sign in to ThixCloud in the browser: the tasks of this list go up, those of your account come down. An account has one cloud list."))
+                     : String(localized: "Sign in to MatCloud in the browser: the tasks of this list go up, those of your account come down. An account has one cloud list."))
             }
 
             Section {
@@ -415,7 +415,7 @@ struct LocalListView: View {
                 }
                 .accessibilityIdentifier("deleteList")
             } footer: {
-                Text(current.syncsWithCloud ? String(localized: "Deletes the list from this iPhone; in ThixCloud it stays.")
+                Text(current.syncsWithCloud ? String(localized: "Deletes the list from this iPhone; in MatCloud it stays.")
                                             : String(localized: "Deletes the list and its tasks from this iPhone. This cannot be undone."))
             }
         }
@@ -433,12 +433,12 @@ struct LocalListView: View {
             }
         } message: {
             if current.syncsWithCloud {
-                Text("In ThixCloud the list stays.")
+                Text("In MatCloud the list stays.")
             } else {
                 Text("\(open) tasks") + Text(verbatim: " · ") + Text("This cannot be undone.")
             }
         }
-        .confirmationDialog(String(localized: "Stop syncing with ThixCloud?"), isPresented: $confirmUnlink, titleVisibility: .visible) {
+        .confirmationDialog(String(localized: "Stop syncing with MatCloud?"), isPresented: $confirmUnlink, titleVisibility: .visible) {
             Button("Stop syncing", role: .destructive) {
                 unlinking = true
                 Task {
@@ -447,7 +447,7 @@ struct LocalListView: View {
                 }
             }
         } message: {
-            Text("The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in ThixCloud.")
+            Text("The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in MatCloud.")
         }
     }
 

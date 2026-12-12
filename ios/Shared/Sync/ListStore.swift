@@ -81,11 +81,11 @@ struct ListIndex: Sendable {
     }
 }
 
-/// One list of tasks – a ThixCloud list, a MatDo or a list on this iPhone – kept on the device and in sync: every change is made here at once (it works
+/// One list of tasks – a MatCloud list, a MatDo or a list on this iPhone – kept on the device and in sync: every change is made here at once (it works
 /// offline) and goes to the server by the sync. **MatDo**: the change feed (`changes?since=`, a full one replaces everything), the offline queue of calls
-/// replayed in order, `events` while the app is in front. **ThixCloud**: the items of app `do` (changes, the long poll while in front, push); a push that
+/// replayed in order, `events` while the app is in front. **MatCloud**: the items of app `do` (changes, the long poll while in front, push); a push that
 /// lost is merged per field against its base and pushed again; check-offs follow MatDo's rules (`ListData`). A 401 signs the list out with a message.
-/// **This iPhone** (`local`): a ThixCloud list without the sync – the same records, changed by the same code (`keepsRecords`), nothing to push.
+/// **This iPhone** (`local`): a MatCloud list without the sync – the same records, changed by the same code (`keepsRecords`), nothing to push.
 @MainActor
 @Observable
 final class ListStore {
@@ -120,10 +120,10 @@ final class ListStore {
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored var tokenProvider: () -> String?
 
-    /// A list on this iPhone that syncs with ThixCloud.
+    /// A list on this iPhone that syncs with MatCloud.
     var isCloud: Bool { connection.syncsWithCloud }
     var isMatDo: Bool { connection.kind == .matdo }
-    /// A list on this iPhone (synced with ThixCloud or not).
+    /// A list on this iPhone (synced with MatCloud or not).
     var isLocal: Bool { connection.kind == .local }
     /// On this iPhone only: nothing to sync.
     var isUnsynced: Bool { isLocal && !isCloud }
@@ -159,7 +159,7 @@ final class ListStore {
         String(id.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }) + ".json"
     }
 
-    /// Moves the snapshot of a list into another folder (a ThixCloud list of 0.1 became a list on this iPhone); one already there stays.
+    /// Moves the snapshot of a list into another folder (a MatCloud list of 0.1 became a list on this iPhone); one already there stays.
     nonisolated static func moveSnapshot(of id: String, from: URL, to: URL) {
         let source = from.appendingPathComponent(fileName(id))
         let target = to.appendingPathComponent(fileName(id))
@@ -537,7 +537,7 @@ final class ListStore {
         snapshot.queue.append(op)
     }
 
-    // MARK: ThixCloud
+    // MARK: MatCloud
 
     private static let collections: Set<String> = ["projects", "labels", "tasks", "settings"]
 
@@ -566,7 +566,7 @@ final class ListStore {
         try await push(client)
     }
 
-    /// A ThixCloud list has its inbox `inbox` (FORMAT.md) and the keywords of a new MatDo account – made once the cloud was read without them (two devices
+    /// A MatCloud list has its inbox `inbox` (FORMAT.md) and the keywords of a new MatDo account – made once the cloud was read without them (two devices
     /// that do it at once write the same record); another project with `isInbox` gives its tasks to `inbox` and goes.
     private func ensureBasics() {
         if snapshot.data.projects[DoProject.inboxID] == nil {
@@ -719,9 +719,9 @@ final class ListStore {
         snapshot.dirty[key] = moment
     }
 
-    // MARK: switching the sync with ThixCloud
+    // MARK: switching the sync with MatCloud
 
-    /// Before the sync with ThixCloud is switched on: every record of the list is to be pushed (no base: what the cloud has of the same record is merged
+    /// Before the sync with MatCloud is switched on: every record of the list is to be pushed (no base: what the cloud has of the same record is merged
     /// per field on the pull, this device's fields win); the settings and an inbox without sections only if the cloud has none (`linkBasics`), so the
     /// keywords of the account stay. Saved; the store of the list with the sync on reads it.
     func prepareCloudLink() async {
@@ -765,7 +765,7 @@ final class ListStore {
 
     // MARK: - live while the app is in front
 
-    /// MatDo: `events` (and every 30 s); ThixCloud: the long poll. Stopped when the app goes to the background. A list on this iPhone has nothing to wait for.
+    /// MatDo: `events` (and every 30 s); MatCloud: the long poll. Stopped when the app goes to the background. A list on this iPhone has nothing to wait for.
     func startLive() {
         guard liveTask == nil, state != .signedOut, !isUnsynced else {
             return

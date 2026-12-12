@@ -1,7 +1,7 @@
 import Foundation
 import MatKit
 
-/// A record of a list in ThixDo's format (ThixDo `docs/FORMAT.md`): the same JSON is a file of a folder list, an item of ThixCloud and a body of
+/// A record of a list in ThixDo's format (ThixDo `docs/FORMAT.md`): the same JSON is a file of a folder list, an item of MatCloud and a body of
 /// MatDo's app API. It is kept as the JSON it came as – properties a newer client wrote survive this one (`unknown properties are kept`) – and read
 /// through typed properties.
 protocol Record: Hashable, Sendable {
@@ -140,10 +140,10 @@ struct DoProject: Record, Identifiable {
         set { fields["sections"] = .array(newValue.map { .object($0.fields) }) }
     }
 
-    /// The fixed id of the inbox of a ThixCloud (and folder) list (FORMAT.md): two devices that start a new list at once write the same record.
+    /// The fixed id of the inbox of a MatCloud (and folder) list (FORMAT.md): two devices that start a new list at once write the same record.
     static let inboxID = "inbox"
 
-    /// A new project; the inbox of a ThixCloud list has the id `inbox`.
+    /// A new project; the inbox of a MatCloud list has the id `inbox`.
     static func new(name: String, color: String = "#808080", isInbox: Bool = false, sortOrder: Int, by device: String, now: Date = Date()) -> DoProject {
         DoProject(fields: [
             "id": .string(isInbox ? inboxID : Format.newID()), "revision": 1, "updatedAt": .string(ISODate.format(now)), "updatedBy": .string(device),
@@ -366,7 +366,7 @@ struct DoSettings: Hashable, Sendable {
         return out
     }
 
-    /// MatDo's keywords of a new account (`AccountService.DefaultKeywords`): a new ThixCloud list starts with them.
+    /// MatDo's keywords of a new account (`AccountService.DefaultKeywords`): a new MatCloud list starts with them.
     static func defaults(by device: String, now: Date = Date()) -> DoSettings {
         DoSettings(fields: [
             "id": "settings", "revision": 1, "updatedAt": .string(ISODate.format(now)), "updatedBy": .string(device),
