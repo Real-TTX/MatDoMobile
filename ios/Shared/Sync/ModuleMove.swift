@@ -11,7 +11,8 @@ import MatKit
 ///   record of a widget, a reminder or a shortcut under its new id.
 /// - **What this device had not pushed** (`dirty`, against `bases`): replayed through MatDo's API by the queue – changed = `PATCH` with only the fields
 ///   changed against the base (no base: against MatDo's version), a check-off or reopen as MatDo's `complete`/`reopen`, new comments as comments; made here
-///   = `POST` (a task with a `clientId`: a lost answer never makes it twice), with its sections, check-off and comments; deleted = `DELETE`. Projects and
+///   = `POST` (a task with its old key as `clientId`: a lost answer never makes it twice, and MatCloud's import keeps the old key as the moved task's
+///   `ClientId`, so a task the cloud already had is answered, not made again), with its sections, check-off and comments; deleted = `DELETE`. Projects and
 ///   labels go first (parents before children), then the sections, the tasks (parents first) and the deletes. `settings` is not replayed: the keywords are
 ///   MatDo's (`me.keywords`, changed in its web).
 /// - **The records shown**: MatDo's full feed with these changes laid over it, until MatDo's answers and the next feed replace them.
@@ -198,6 +199,23 @@ enum ModuleMove {
             return out
         }
 
+        /// Where a task moved (`projectId`, `sectionId`, `parentId` in MatDo's ids): a sub-task moved along with its parent sends nothing (MatDo moves
+        /// it; a `projectId` of its own would take it off its parent), nor does one whose project MatDo will never know.
+        static func moves(_ mine: [String: JSONValue], _ theirs: [String: JSONValue]) -> [String: JSONValue] {
+            let moved = ["projectId", "sectionId", "parentId"].filter { !same(mine[$0], theirs[$0]) }
+            guard !moved.isEmpty, mine["projectId"] != .null else { return [:] }
+            if moved.contains("parentId") {
+                if mine["parentId"] == .null {
+                    return ["parentId": .null, "projectId": mine["projectId"] ?? .null, "sectionId": mine["sectionId"] ?? .null]
+                }
+
+                return ["parentId": mine["parentId"] ?? .null]
+            }
+
+            guard mine["parentId"] == .null else { return [:] }
+            return ["projectId": mine["projectId"] ?? .null, "sectionId": mine["sectionId"] ?? .null, "parentId": .null]
+        }
+
         // MARK: the plan
 
         mutating func run() {
@@ -343,15 +361,43 @@ enum ModuleMove {
                         body[key] = value
                     }
 
-                    // the old id is a uuid: the same clientId whenever this is sent again
+                    // the old key as clientId: the same one whenever this is sent again, and MatCloud's import stored it as the ClientId of the task it
+                    // moved – a create of a task the cloud already had (not in legacy-ids any more) answers that task instead of making a second
                     body["clientId"] = .string(UUID(uuidString: task.id).map { _ in task.id } ?? Format.newID())
                     ops.append(PendingOp(method: "POST", path: "tasks", body: .object(body), kind: .task, localID: target))
-                    if task.isCompleted {
-                        ops.append(PendingOp(method: "POST", path: "tasks/\(target)/complete", kind: .task))
-                    }
+                    if let based = base("tasks", task.id) {
+                        // the cloud had it (not in legacy-ids any more): MatDo answers the create with the task it moved, as it was – what this device
+                        // changed against the base follows as a PATCH, its check-offs and comments counted against the base too
+                        let theirs = mapped(based)
+                        var patch = Self.diff(mine, theirs, taskFields)
+                        patch.merge(Self.moves(mine, theirs)) { _, new in new }
+                        let before = Set(task.completionIDs(in: based))
+                        let now = Set(task.completions.map(\.id))
+                        var checks: [PendingOp] = []
+                        for _ in now.subtracting(before) { checks.append(PendingOp(method: "POST", path: "tasks/\(target)/complete", kind: .task)) }
+                        for _ in before.subtracting(now) { checks.append(PendingOp(method: "POST", path: "tasks/\(target)/reopen", kind: .task)) }
+                        if !checks.isEmpty {
+                            patch.removeValue(forKey: "dueDate")
+                            patch.removeValue(forKey: "deadlineDate")
+                        }
 
-                    for comment in task.comments {
-                        ops.append(PendingOp(method: "POST", path: "tasks/\(target)/comments", body: ["text": .string(comment.text)], kind: .task))
+                        if !patch.isEmpty {
+                            ops.append(PendingOp(method: "PATCH", path: "tasks/\(target)", body: .object(patch), kind: .task))
+                        }
+
+                        ops += checks
+                        let known = Set((based["comments"]?.array ?? []).compactMap { $0["id"]?.text })
+                        for comment in task.comments where !known.contains(comment.id) {
+                            ops.append(PendingOp(method: "POST", path: "tasks/\(target)/comments", body: ["text": .string(comment.text)], kind: .task))
+                        }
+                    } else {
+                        if task.isCompleted {
+                            ops.append(PendingOp(method: "POST", path: "tasks/\(target)/complete", kind: .task))
+                        }
+
+                        for comment in task.comments {
+                            ops.append(PendingOp(method: "POST", path: "tasks/\(target)/comments", body: ["text": .string(comment.text)], kind: .task))
+                        }
                     }
 
                     if mine["projectId"] == .null { mine["projectId"] = .optional(inbox) }
@@ -364,21 +410,7 @@ enum ModuleMove {
                 let theirs = based.map(mapped) ?? feedTask?.fields ?? [:]
                 var patch = Self.diff(mine, theirs, taskFields)
 
-                // moved: a sub-task moved along with its parent is not sent (MatDo moves it; a `projectId` of its own would take it off its parent)
-                let moved = ["projectId", "sectionId", "parentId"].filter { !Self.same(mine[$0], theirs[$0]) }
-                if !moved.isEmpty && mine["projectId"] != .null {
-                    if moved.contains("parentId") {
-                        patch["parentId"] = mine["parentId"] ?? .null
-                        if mine["parentId"] == .null {
-                            patch["projectId"] = mine["projectId"]
-                            patch["sectionId"] = mine["sectionId"] ?? .null
-                        }
-                    } else if mine["parentId"] == .null {
-                        patch["projectId"] = mine["projectId"]
-                        patch["sectionId"] = mine["sectionId"] ?? .null
-                        patch["parentId"] = .null
-                    }
-                }
+                patch.merge(Self.moves(mine, theirs)) { _, new in new }
 
                 // a check-off or reopen: MatDo's own (history, repetition); the dates it moves are not sent
                 var checks: [PendingOp] = []

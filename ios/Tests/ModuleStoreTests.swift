@@ -187,6 +187,32 @@ final class ModuleStoreTests: XCTestCase {
         XCTAssertEqual(matdo.tasks.filter { $0.content == "Angebot schreiben" }.count, 1)
     }
 
+    func testAReplayedCreateOfATaskTheCloudHadAnswersThatTask() async throws {
+        let store = store()
+        await store.sync()
+        let a = try XCTUnwrap(store.quickAdd("Fenster putzen"))
+        await store.sync()
+        cloud.offline = true
+        store.update(a, ["priority": 2])
+        await store.sync()
+
+        // the cloud switched more than 90 days ago: legacy-ids is empty, but the import kept the old key as the task's clientId
+        cloud.offline = false
+        let cloud = self.cloud!
+        let matdo = self.matdo!
+        cloud.module = matdo
+        cloud.moveItems = { _ = matdo.adopt(cloud) }
+        store.moduleInterval = 0
+        await store.sync()
+        XCTAssertTrue(store.cloudModule)
+        XCTAssertEqual(store.state, .ok)
+        let moved = try one("Fenster putzen")
+        XCTAssertEqual(moved.priority, 2, "the change went to the task MatDo has")
+        XCTAssertEqual(matdo.sent.first { $0.call == "POST tasks" }?.body["clientId"]?.string, a)
+        XCTAssertEqual(store.currentID(a), moved.id)
+        XCTAssertEqual(store.data.tasks.values.filter { $0.content == "Fenster putzen" }.count, 1)
+    }
+
     func testA401SignsTheMovedListOut() async throws {
         switchOn()
         let store = store()

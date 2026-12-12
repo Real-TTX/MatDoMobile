@@ -45,7 +45,8 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
     }
 
     /// MatCloud's import (MatDesign PRODUCT-MODULES.md section 5): the items of the general sync of `do` become MatDo's records with new ids – the
-    /// inbox is MatDo's inbox, tombstones are left –; answers the `legacy-ids`.
+    /// inbox is MatDo's inbox, tombstones are left, a task keeps its old key as its `clientId` (a create of it with that clientId answers it) –; answers
+    /// the `legacy-ids`.
     func adopt(_ cloud: FakeCloud) -> [JSONValue] {
         func records(_ collection: String) -> [[String: JSONValue]] {
             cloud.items(collection).filter { !$0.isDeleted }.compactMap { $0.data.flatMap { try? JSONValue.parse($0) }?.object }
@@ -110,6 +111,7 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
                     return comment
                 }
                 remember("task", old, task.id)
+                clientIDs[old] = task.id
                 save(task: task)
             }
 
