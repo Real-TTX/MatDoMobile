@@ -184,9 +184,10 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
             let method = request.httpMethod ?? "GET"
             let (module, move): (FakeServer?, (@Sendable () -> Void)?) = lock.withLock {
                 moduleCalls.append("\(method) \(path)")
-                let move = module == nil ? nil : moveItems
-                if module != nil { moveItems = nil }
-                return (module, move)
+                let current = self.module
+                let move = current == nil ? nil : moveItems
+                if current != nil { moveItems = nil }
+                return (current, move)
             }
 
             guard let module else {
