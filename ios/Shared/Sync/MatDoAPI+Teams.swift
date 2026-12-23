@@ -31,6 +31,15 @@ struct MatDoTeam: Identifiable, Hashable, Sendable {
         members = Int(json["members"]?.int ?? 0)
         projects = Int(json["projects"]?.int ?? 0)
     }
+
+    /// The fields of an editor that differ from the team as it was when the editor opened; a description that was cleared is null.
+    func changes(name: String, description: String, color: String) -> [String: JSONValue] {
+        var changes: [String: JSONValue] = [:]
+        if self.name != name { changes["name"] = .string(name) }
+        if (self.description ?? "") != description { changes["description"] = description.isEmpty ? .some(.null) : .some(.string(description)) }
+        if self.color != color { changes["color"] = .string(color) }
+        return changes
+    }
 }
 
 /// A member of a team: `id` is the membership (role, removing), `userId` the person (assignee, rotation).
@@ -51,6 +60,11 @@ struct MatDoTeamMember: Identifiable, Hashable, Sendable {
         isOwner = json["role"]?.string == "owner"
         isMe = json["isMe"]?.bool ?? false
     }
+
+    /// A team keeps at least one owner: the only one can neither leave nor become a member.
+    func isOnlyOwner(in members: [MatDoTeamMember]) -> Bool {
+        isOwner && members.filter(\.isOwner).count == 1
+    }
 }
 
 /// The cleaning plan of a team for a week (MatDo `GET teams/{id}/plan`, the page `/Teams/Putzplan`).
@@ -67,6 +81,24 @@ struct TeamPlan: Sendable {
         var doneBy: String?
 
         var id: String { "\(taskId)/\(date.iso)/\(done)" }
+
+        /// Where a turn stands.
+        enum Turn {
+            /// Due, and to be checked off here.
+            case open
+            case done
+            /// A turn to come, or one the list does not have.
+            case other
+        }
+
+        /// The list knows a check-off at once, also without a network; the plan only when it was loaded again.
+        @MainActor
+        func turn(in store: ListStore) -> Turn {
+            if done { return .done }
+            guard isNext, let task = store.task(taskId) else { return .other }
+            if task.dueDate == date { return task.isCompleted ? .done : .open }
+            return task.completions.contains { $0.dueDate == date } ? .done : .other
+        }
     }
 
     var weekStart: LocalDate
@@ -109,8 +141,9 @@ extension MatDoAPI {
         try await call("POST", "teams", body: ["name": .string(name), "description": .optional(description), "color": .string(color)]).flatMap(MatDoTeam.init(json:))
     }
 
-    func updateTeam(_ id: String, name: String, description: String?, color: String) async throws -> MatDoTeam? {
-        try await call("PATCH", "teams/\(id)", body: ["name": .string(name), "description": .optional(description), "color": .string(color)]).flatMap(MatDoTeam.init(json:))
+    /// Only what was changed (`MatDoTeam.changes`): what is not in the body stays as MatDo has it.
+    func updateTeam(_ id: String, _ changes: [String: JSONValue]) async throws -> MatDoTeam? {
+        try await call("PATCH", "teams/\(id)", body: .object(changes)).flatMap(MatDoTeam.init(json:))
     }
 
     func deleteTeam(_ id: String) async throws {

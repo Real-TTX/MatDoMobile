@@ -9,6 +9,7 @@ struct ProjectsView: View {
     @State private var newLabel = false
     @State private var editingProject: DoProject?
     @State private var editingLabel: DoLabel?
+    @State private var doomedLabel: DoLabel?
     @State private var showArchive = false
 
     var body: some View {
@@ -17,16 +18,14 @@ struct ProjectsView: View {
         let favoriteLabels = store.index.labels.filter(\.isFavorite)
         let personal = ProjectTree.ordered(projects.filter { $0.teamId == nil })
         List {
-            if store.state != .ok && store.state != .idle {
-                SyncBanner(store: store)
-            }
+            StatusSections(store: store)
 
             if !favorites.isEmpty || !favoriteLabels.isEmpty {
                 Section {
                     ForEach(favorites) { project in projectLink(project) }
                     ForEach(favoriteLabels) { label in labelLink(label) }
                 } header: {
-                    Text("Favourites")
+                    Text("Favorites")
                 }
             }
 
@@ -54,8 +53,10 @@ struct ProjectsView: View {
                             if store.managesTeams {
                                 NavigationLink {
                                     TeamView(store: store, team: MatDoTeam(id: team.id, name: team.name))
+                                        .matPushedPage()
                                 } label: {
                                     Image(systemName: "gearshape")
+                                        .hitArea(height: 22)
                                 }
                                 .accessibilityLabel(String(localized: "Manage team \(team.name)"))
                             }
@@ -68,6 +69,7 @@ struct ProjectsView: View {
                 Section {
                     NavigationLink {
                         TeamsView(store: store)
+                            .matPushedPage()
                     } label: {
                         Label("Teams", systemImage: "person.2")
                     }
@@ -93,6 +95,7 @@ struct ProjectsView: View {
                 ForEach(TaskFilter.presets(for: store)) { filter in
                     NavigationLink {
                         FilterResultView(store: store, filter: filter)
+                            .matPushedPage()
                     } label: {
                         Label(filter.title, systemImage: filter.icon)
                     }
@@ -100,6 +103,7 @@ struct ProjectsView: View {
 
                 NavigationLink {
                     CompletedView(store: store)
+                        .matPushedPage()
                 } label: {
                     Label("Completed", systemImage: "checkmark.circle")
                 }
@@ -134,30 +138,43 @@ struct ProjectsView: View {
         .sheet(item: $editingLabel) { label in
             LabelEditor(store: store, label: label)
         }
+        .confirmationDialog(String(localized: "Delete the label “\(doomedLabel?.name ?? "")”?"),
+                            isPresented: Binding(get: { doomedLabel != nil }, set: { if !$0 { doomedLabel = nil } }),
+                            titleVisibility: .visible, presenting: doomedLabel) { label in
+            Button("Delete label", role: .destructive) { store.deleteLabel(label.id) }
+        } message: { _ in
+            Text("It is removed from all tasks.")
+        }
     }
 
     private func projectLink(_ project: DoProject) -> some View {
         NavigationLink {
             ProjectTasksView(store: store, projectID: project.id)
+                .matPushedPage()
         } label: {
             ProjectRow(project: project, count: count(project.id), showTeam: false, depth: ProjectTree.depth(of: project, in: store.data.projects))
         }
         .accessibilityIdentifier("project")
         .contextMenu {
-            if !project.isInbox && !project.isReadOnly {
+            let offers = project.offers
+            if offers.contains(.edit) {
                 Button {
                     editingProject = project
                 } label: {
                     Label("Edit project", systemImage: "pencil")
                 }
+            }
 
+            if offers.contains(.favorite) {
                 Button {
                     store.updateProject(project.id, ["isFavorite": .bool(!project.isFavorite)])
                 } label: {
-                    Label(project.isFavorite ? String(localized: "Remove from favourites") : String(localized: "Add to favourites"),
+                    Label(project.isFavorite ? String(localized: "Remove from favorites") : String(localized: "Add to favorites"),
                           systemImage: project.isFavorite ? "star.slash" : "star")
                 }
+            }
 
+            if offers.contains(.archive) {
                 Button {
                     store.updateProject(project.id, ["isArchived": .bool(!project.isArchived)])
                 } label: {
@@ -171,6 +188,7 @@ struct ProjectsView: View {
     private func labelLink(_ label: DoLabel) -> some View {
         NavigationLink {
             LabelTasksView(store: store, labelID: label.id)
+                .matPushedPage()
         } label: {
             HStack {
                 Image(systemName: "tag.fill")
@@ -200,15 +218,16 @@ struct ProjectsView: View {
             Button {
                 store.updateLabel(label.id, ["isFavorite": .bool(!label.isFavorite)])
             } label: {
-                Label(label.isFavorite ? String(localized: "Remove from favourites") : String(localized: "Add to favourites"),
+                Label(label.isFavorite ? String(localized: "Remove from favorites") : String(localized: "Add to favorites"),
                       systemImage: label.isFavorite ? "star.slash" : "star")
             }
 
             Button(role: .destructive) {
-                store.deleteLabel(label.id)
+                doomedLabel = label
             } label: {
                 Label("Delete label", systemImage: "trash")
             }
+            .tint(.red)
         }
     }
 
@@ -278,30 +297,41 @@ struct ProjectRow: View {
 
             Image(systemName: project.isInbox ? "tray.fill" : project.teamId != nil ? "person.2.fill" : "circle.fill")
                 .font(project.isInbox || project.teamId != nil ? .body : .caption)
-                .foregroundStyle(project.isInbox ? MatTheme.doRedText : Color(hexText: project.color))
+                .modifier(RowColor(project.isInbox ? MatTheme.doRedText : Color(hexText: project.color)))
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(project.isInbox ? String(localized: "Inbox") : project.name)
                 if showTeam, let team = project.teamName {
                     Text(team)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .modifier(RowColor(.secondary))
                 }
             }
 
             if project.isFavorite {
                 Image(systemName: "star.fill")
                     .font(.caption)
-                    .foregroundStyle(.yellow)
+                    .modifier(RowColor(.yellow))
             }
 
             Spacer()
             if count > 0 {
                 Text("\(count)")
-                    .foregroundStyle(.secondary)
+                    .modifier(RowColor(.secondary))
             }
         }
     }
+}
+
+/// What stands in a row in a colour of its own, or paler than its name. On the red of the row chosen (the sidebar of the iPad) none of it can be read: there it is
+/// white. A modifier, for the row itself does not know that it is chosen – only what lies inside it.
+struct RowColor: ViewModifier {
+    @Environment(\.backgroundProminence) private var ground
+    private let style: AnyShapeStyle
+
+    init(_ style: some ShapeStyle) { self.style = AnyShapeStyle(style) }
+
+    func body(content: Content) -> some View { content.foregroundStyle(ground == .increased ? AnyShapeStyle(.white) : style) }
 }
 
 /// A new project or the one edited (as MatDo's page of a project): name, colour of MatDo's palette, favourite, archived, and on a MatDo server the team
@@ -320,20 +350,33 @@ struct ProjectEditor: View {
     @State private var parentID: String?
     @State private var teams: [(id: String, name: String)] = []
     @State private var confirmTeam = false
+    /// The project as it was when the editor opened: what differs from it was changed here.
+    @State private var original: DoProject?
+
+    /// The project as the list has it now: one made a moment ago gets MatDo's number while it is edited.
+    private var current: DoProject? { project.map { store.project($0.id) ?? $0 } }
+
+    /// MatDo keeps a name once (among one's own projects, within a team; the archive counts): the project that has it.
+    private var namesake: DoProject? {
+        store.isMatDo && !name.trimmingCharacters(in: .whitespaces).isEmpty ? store.data.namesake(of: current, named: name, team: teamID) : nil
+    }
+
+    private var excess: Int { Limits.excess(name, Limits.name, changedFrom: original?.name) }
 
     var body: some View {
+        let namesake = namesake
         NavigationStack {
             Form {
                 Section {
                     TextField("Name", text: $name)
                         .accessibilityIdentifier("projectName")
-                    Toggle("Favourite", isOn: $favorite)
+                    Toggle("Favorite", isOn: $favorite)
                     if project != nil {
                         Toggle("Archived", isOn: $archived)
                             .accessibilityIdentifier("projectArchived")
                     }
 
-                    let parents = ProjectTree.parents(for: project, teamID: teamID, in: store.data.projects)
+                    let parents = ProjectTree.parents(for: current, teamID: teamID, in: store.data.projects)
                     if !parents.isEmpty || parentID != nil {
                         Picker(selection: $parentID) {
                             Text("None").tag(String?.none)
@@ -342,6 +385,15 @@ struct ProjectEditor: View {
                             Label("Inside project", systemImage: "folder")
                         }
                         .accessibilityIdentifier("projectParent")
+                    }
+                } footer: {
+                    if excess > 0 {
+                        TooLongHint(excess: excess)
+                    } else if let namesake {
+                        let name = name.trimmingCharacters(in: .whitespaces)
+                        Text(namesake.isArchived ? String(localized: "There is a project called “\(name)” in the archive already.")
+                                                 : String(localized: "There is a project called “\(name)” already."))
+                            .foregroundStyle(MatTheme.errorText)
                     }
                 }
 
@@ -357,7 +409,7 @@ struct ProjectEditor: View {
                         }
                         .accessibilityIdentifier("projectTeam")
                     } footer: {
-                        Text("Every member of the team sees and changes a team project; its tasks can be assigned to them.")
+                        Text("Every member of the team sees the project and changes its tasks and sections. Only the owners change the project itself.")
                     }
                 }
 
@@ -374,13 +426,13 @@ struct ProjectEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if let project, project.teamId != teamID, store.data.tasks.values.contains(where: { $0.projectId == project.id && $0.assigneeId != nil }) {
+                        if let current, original?.teamId != teamID, store.data.tasks.values.contains(where: { $0.projectId == current.id && $0.assigneeId != nil }) {
                             confirmTeam = true
                         } else {
                             save()
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || namesake != nil || excess > 0)
                     .accessibilityIdentifier("saveProject")
                 }
             }
@@ -390,7 +442,9 @@ struct ProjectEditor: View {
                 Text("Its tasks lose their assignees and the people who take turns.")
             }
             .onAppear {
-                if let project {
+                if let project = current {
+                    guard original == nil else { return }
+                    original = project
                     name = project.name
                     color = project.color
                     favorite = project.isFavorite
@@ -408,7 +462,7 @@ struct ProjectEditor: View {
             }
             .onChange(of: teamID) { _, team in
                 // a parent is a project of the same team
-                if let parent = parentID, store.data.projects[parent]?.teamId != team {
+                if let parent = parentID, store.project(parent)?.teamId != team {
                     parentID = nil
                 }
             }
@@ -420,23 +474,15 @@ struct ProjectEditor: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 
     private func save() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let chosen = teamID.flatMap { id in teams.first { $0.id == id } }
-        if let project {
-            var changes: [String: JSONValue] = ["name": .string(trimmed), "color": .string(color), "isFavorite": .bool(favorite), "isArchived": .bool(archived)]
-            if project.parentId != parentID {
-                changes["parentId"] = .optional(parentID)
-            }
-
-            if store.isMatDo && project.teamId != teamID {
-                changes["teamId"] = .optional(teamID)
-                changes["teamName"] = .optional(chosen?.name)
-            }
-
-            store.updateProject(project.id, changes)
+        if let original {
+            store.updateProject(original.id, original.changes(name: trimmed, color: color, favorite: favorite, archived: archived, parentID: parentID,
+                                                              team: teamID.map { (id: $0, name: chosen?.name) }))
         } else {
             let id = store.addProject(name: trimmed, color: color, favorite: favorite, team: store.isMatDo ? chosen : nil)
             if let parentID {
@@ -456,22 +502,27 @@ struct LabelEditor: View {
     @State private var name = ""
     @State private var color = "#808080"
     @State private var favorite = false
+    /// The label as it was when the editor opened: what differs from it was changed here.
+    @State private var original: DoLabel?
 
     var body: some View {
-        let clean = name.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
-            .split(separator: " ").joined(separator: "-")
-        let taken = store.data.labels.values.contains { $0.id != label?.id && $0.name.caseInsensitiveCompare(clean) == .orderedSame }
+        let clean = DoLabel.cleanName(name)
+        let excess = Limits.excess(clean, Limits.label, changedFrom: original?.name)
+        let own = label.map { store.currentID($0.id) }
+        let taken = store.data.labels.values.contains { $0.id != own && $0.name.caseInsensitiveCompare(clean) == .orderedSame }
         NavigationStack {
             Form {
                 Section {
                     TextField("Name", text: $name)
                         .textInputAutocapitalization(.never)
                         .accessibilityIdentifier("labelName")
-                    Toggle("Favourite", isOn: $favorite)
+                    Toggle("Favorite", isOn: $favorite)
                 } footer: {
-                    if taken {
+                    if excess > 0 {
+                        TooLongHint(excess: excess)
+                    } else if taken {
                         Text("You have a label of this name already.")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(MatTheme.errorText)
                     } else if clean != name.trimmingCharacters(in: .whitespaces) && !clean.isEmpty {
                         Text("A label is one word: @\(clean)")
                     }
@@ -490,8 +541,8 @@ struct LabelEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if let label {
-                            store.updateLabel(label.id, ["name": .string(clean), "color": .string(color), "isFavorite": .bool(favorite)])
+                        if let original {
+                            store.updateLabel(original.id, original.changes(name: clean, color: color, favorite: favorite))
                         } else {
                             let id = store.addLabel(name: clean, color: color)
                             if favorite {
@@ -500,12 +551,13 @@ struct LabelEditor: View {
                         }
                         dismiss()
                     }
-                    .disabled(clean.isEmpty || taken)
+                    .disabled(clean.isEmpty || taken || excess > 0)
                     .accessibilityIdentifier("saveLabel")
                 }
             }
             .onAppear {
-                if let label {
+                if let label = label.map({ store.label($0.id) ?? $0 }), original == nil {
+                    original = label
                     name = label.name
                     color = label.color
                     favorite = label.isFavorite
@@ -513,34 +565,74 @@ struct LabelEditor: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 }
 
-/// The colours of MatDo's palette as dots.
+/// The colours of MatDo's palette as dots, each at least 44 points wide and high to tap: eight in a row, five where the screen is too narrow for that.
 struct ColorChoice: View {
     @Binding var color: String
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 12) {
-            ForEach(Format.colors, id: \.self) { value in
-                Button {
-                    color = value
-                } label: {
-                    Circle()
-                        .fill(Color(hexText: value))
-                        .frame(width: 28, height: 28)
-                        .overlay {
-                            if value.lowercased() == color.lowercased() {
-                                Image(systemName: "checkmark")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white)
-                            }
-                        }
+        ViewThatFits(in: .horizontal) {
+            dots(inRow: 8)
+            dots(inRow: 5)
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
+    }
+
+    private func dots(inRow count: Int) -> some View {
+        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            ForEach(Array(stride(from: 0, to: Format.colors.count, by: count)), id: \.self) { start in
+                GridRow {
+                    ForEach(Format.colors[start ..< min(start + count, Format.colors.count)], id: \.self) { dot($0) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(value)
             }
         }
-        .padding(.vertical, 4)
+    }
+
+    private func dot(_ value: String) -> some View {
+        let isChosen = value.lowercased() == color.lowercased()
+        return Button {
+            color = value
+        } label: {
+            Circle()
+                .fill(Color(hexText: value))
+                .frame(width: 28, height: 28)
+                .overlay {
+                    if isChosen {
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Self.name(of: value))
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    /// What MatDo's web calls the colour; one of another client as it is stored.
+    static func name(of color: String) -> String {
+        switch color.lowercased() {
+        case "#d03d33": return String(localized: "Red")
+        case "#eb8909": return String(localized: "Orange")
+        case "#c9a400": return String(localized: "Yellow")
+        case "#7ecc49": return String(localized: "Light green")
+        case "#299438": return String(localized: "Green")
+        case "#158fad": return String(localized: "Teal")
+        case "#14aaf5": return String(localized: "Sky blue")
+        case "#246fe0": return String(localized: "Blue")
+        case "#884dff": return String(localized: "Violet")
+        case "#af38eb": return String(localized: "Purple")
+        case "#e05194": return String(localized: "Pink")
+        case "#b8255f": return String(localized: "Berry")
+        case "#ff8d85": return String(localized: "Salmon")
+        case "#808080": return String(localized: "Grey")
+        case "#ccac93": return String(localized: "Taupe")
+        default: return color
+        }
     }
 }

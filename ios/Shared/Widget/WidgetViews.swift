@@ -11,7 +11,7 @@ struct TasksEntry: TimelineEntry {
     let selection: WidgetSelection
     let today: LocalDate
 
-    init(date: Date, configuration: TaskListConfiguration, snapshot: WidgetSnapshot, hidden: Set<String>) {
+    init(date: Date, configuration: TaskListConfiguration, snapshot: WidgetSnapshot, hidden: Set<WidgetOccurrence>) {
         self.date = date
         self.configuration = configuration
         today = LocalDate.today(date)
@@ -84,7 +84,7 @@ struct TasksWidgetView: View {
                     ForEach(entry.selection.tasks.prefix(2)) { task in
                         HStack(spacing: 4) {
                             if let time = task.time, task.due == entry.today {
-                                Text(time.text).monospacedDigit()
+                                Text(DayText.time(time)).monospacedDigit()
                             }
                             Text(task.content)
                         }
@@ -96,7 +96,7 @@ struct TasksWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryInline:
             if let next = entry.selection.tasks.first {
-                Label(next.time.map { "\(entry.count) · \($0.text) \(next.content)" } ?? "\(entry.count) · \(next.content)", systemImage: "checklist")
+                Label(next.time.map { "\(entry.count) · \(DayText.time($0)) \(next.content)" } ?? "\(entry.count) · \(next.content)", systemImage: "checklist")
             } else {
                 Label(emptyText, systemImage: "checkmark.circle")
             }
@@ -128,13 +128,13 @@ struct TasksWidgetView: View {
             header
             if entry.selection.tasks.isEmpty {
                 Spacer(minLength: 0)
-                Label(emptyText, systemImage: entry.list == nil ? "iphone" : "checkmark.circle")
+                Label(emptyText, systemImage: entry.list == nil ? ThisDevice.symbol : "checkmark.circle")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             } else {
                 ForEach(entry.selection.tasks.prefix(rows)) { task in
-                    WidgetTaskRow(task: task, list: entry.list?.id ?? "", today: entry.today, now: entry.date, compact: family == .systemSmall)
+                    WidgetTaskRow(task: task, list: entry.list?.id ?? "", today: entry.today, compact: family == .systemSmall)
                 }
 
                 Spacer(minLength: 0)
@@ -183,7 +183,6 @@ struct WidgetTaskRow: View {
     let task: WidgetTask
     let list: String
     let today: LocalDate
-    let now: Date
     var compact = false
 
     var body: some View {
@@ -224,30 +223,22 @@ struct WidgetTaskRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Overdue, or today past its time.
-    private var isLate: Bool {
-        guard let due = task.due else { return false }
-        if due < today { return true }
-        if due == today, let time = task.time {
-            return LocalTime.now(now).minutes > time.minutes
-        }
-
-        return false
-    }
+    /// Overdue goes by the day, as in the app's lists and MatDo's web – a time of today that has passed is still today.
+    private var isLate: Bool { task.due.map { $0 < today } == true }
 
     private var when: String? {
         guard let due = task.due else { return nil }
+        let time = task.time.map { DayText.time($0) }
         if due == today {
-            return task.time?.text
+            return time
         }
 
-        let date = due.date(time: task.time)
         if due < today || due > today.adding(days: 6) {
-            return date.formatted(.dateTime.day().month(.abbreviated))
+            return DayText.format(due, "d MMM")
         }
 
-        let day = date.formatted(.dateTime.weekday(.abbreviated))
-        return task.time.map { "\(day) \($0.text)" } ?? day
+        let day = DayText.format(due, "EEE")
+        return time.map { "\(day) \($0)" } ?? day
     }
 }
 

@@ -1,34 +1,9 @@
 import Foundation
 import MatKit
 
-/// A change of a MatDo list waiting to be sent (the offline queue): the call as MatDo takes it, replayed in order. A record made here has an id of its own
-/// (`local-…`) until MatDo answers with its number; later calls that name it are sent with the number (`idMap`). A create carries a `clientId`, so a
-/// retry after a lost answer never makes a task twice.
-struct PendingOp: Codable, Equatable, Identifiable, Sendable {
-    enum Kind: String, Codable, Sendable {
-        case task, project, label, none
-    }
-
-    var id = Format.newID()
-    var method: String
-    var path: String
-    var body: JSONValue?
-    /// What the answer is (`task` → it replaces the task).
-    var kind: Kind
-    /// The id of the record made here that the answer replaces.
-    var localID: String?
-    var attempts = 0
-
-    static let localPrefix = "local-"
-
-    static func isLocal(_ id: String?) -> Bool {
-        id?.hasPrefix(localPrefix) == true
-    }
-}
-
 /// What the app keeps of a list between starts (Application Support, one file per connection): the records, and what its sync needs – the cursor and
 /// the queue of a MatDo list, the latest revision, the bases and the changes not pushed yet of a MatCloud list.
-struct ListSnapshot: Codable, Sendable {
+struct ListSnapshot: Codable, Equatable, Sendable {
     static let currentSchema = 1
 
     var schema = ListSnapshot.currentSchema
@@ -38,8 +13,14 @@ struct ListSnapshot: Codable, Sendable {
     // MatDo
     var cursor: String?
     var queue: [PendingOp] = []
+    /// MatDo's number of what was made here (a task, a project, a section, a label), for good: a page, a widget or a shortcut may still have the id of before.
     var idMap: [String: String] = [:]
+    /// The same for the check-offs and comments made since the start – every one of them for good would only make the file grow.
+    var entryIDs: [String: String] = [:]
     var me: MatDoMe?
+    /// Calls that make MatDo itself stumble time and again, and what needs them: they wait here, so that the queue goes on without them, and are tried again at
+    /// the next start (`StuckCalls.swift`).
+    var stuck: [PendingOp] = []
 
     // MatCloud
     var latest: Int64 = 0
@@ -47,10 +28,19 @@ struct ListSnapshot: Codable, Sendable {
     var bases: [String: JSONValue] = [:]
     /// The items changed here and not pushed yet, with the moment of the change (a delete has no record to carry it).
     var dirty: [String: Date] = [:]
+    /// The items of `dirty` that are too long for the cloud, with the change the person was told of: they wait here until they change again.
+    var tooLong: [String: Date] = [:]
     /// The other lists of the person (`libraries`), as they came.
     var libraries: [String: JSONValue] = [:]
     /// The sync with MatCloud was just switched on: after the first pull the settings and the inbox go up if the cloud has none.
     var linkBasics = false
+    /// The sync is switched off, and `bases` is still what the cloud of this account had: switched on again with it, only what was changed here goes up.
+    var basesOf: Connection?
+
+    /// What the person has to know of changes a server did not take as they were made, one below the other: kept until they have been told.
+    var untold: String?
+    /// The file of the list before this one could not be read and was put aside under this name: kept until the person has been told.
+    var putAside: String?
 
     init() {}
 
@@ -62,16 +52,97 @@ struct ListSnapshot: Codable, Sendable {
         cursor = try c.decodeIfPresent(String.self, forKey: .cursor)
         queue = try c.decodeIfPresent([PendingOp].self, forKey: .queue) ?? []
         idMap = try c.decodeIfPresent([String: String].self, forKey: .idMap) ?? [:]
+        entryIDs = try c.decodeIfPresent([String: String].self, forKey: .entryIDs) ?? [:]
         me = try c.decodeIfPresent(MatDoMe.self, forKey: .me)
         latest = try c.decodeIfPresent(Int64.self, forKey: .latest) ?? 0
         bases = try c.decodeIfPresent([String: JSONValue].self, forKey: .bases) ?? [:]
         dirty = try c.decodeIfPresent([String: Date].self, forKey: .dirty) ?? [:]
+        tooLong = try c.decodeIfPresent([String: Date].self, forKey: .tooLong) ?? [:]
         libraries = try c.decodeIfPresent([String: JSONValue].self, forKey: .libraries) ?? [:]
         linkBasics = try c.decodeIfPresent(Bool.self, forKey: .linkBasics) ?? false
+        basesOf = try c.decodeIfPresent(Connection.self, forKey: .basesOf)
+        stuck = try c.decodeIfPresent([PendingOp].self, forKey: .stuck) ?? []
+        untold = try c.decodeIfPresent(String.self, forKey: .untold)
+        putAside = try c.decodeIfPresent(String.self, forKey: .putAside)
     }
 
     static func key(_ collection: String, _ id: String) -> String {
         "\(collection)/\(id)"
+    }
+
+    /// Something that may not get lost differs. How far the server was read (the cursor, the latest revision, the moment) does not count: without it the
+    /// next sync only reads the same changes once more.
+    func matters(besides other: ListSnapshot) -> Bool {
+        var mine = self
+        mine.cursor = other.cursor
+        mine.latest = other.latest
+        mine.lastSync = other.lastSync
+        return mine != other
+    }
+}
+
+// MARK: - the file
+
+extension ListSnapshot {
+    /// What the file of a list holds.
+    enum Stored {
+        /// There is no file: a new list.
+        case missing
+        case loaded(ListSnapshot)
+        /// The file is there, but iOS does not hand it out: the iPhone was not unlocked since it started.
+        case locked
+        /// Damaged, or written by a newer version of the app.
+        case unreadable
+    }
+
+    static func read(_ file: URL) -> Stored {
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            return .missing
+        }
+
+        guard let bytes = try? Data(contentsOf: file) else {
+            return .locked
+        }
+
+        // a file of a lower schema is read (every field that came later is optional), one of a higher schema would lose what this version does not know
+        guard var stored = try? JSONDecoder().decode(ListSnapshot.self, from: bytes), stored.schema <= currentSchema else {
+            return .unreadable
+        }
+
+        stored.schema = currentSchema
+        return .loaded(stored)
+    }
+
+    /// `<id>.damaged-20261222-101500.json` beside the file: what is kept of a file that could not be read.
+    static func asideName(of file: URL, at now: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyyMMdd-HHmmss"
+        return "\(file.deletingPathExtension().lastPathComponent)\(asideMark)\(format.string(from: now)).json"
+    }
+
+    static let asideMark = ".damaged-"
+}
+
+/// Why the file of a list could not be written. For a list only on this iPhone it is the one copy, for the others it holds the changes still waiting.
+enum SaveProblem: Equatable, Sendable {
+    case noSpace
+    case other
+
+    init(_ error: Error) {
+        var next: NSError? = error as NSError
+        while let error = next {
+            let full = error.domain == NSCocoaErrorDomain && error.code == NSFileWriteOutOfSpaceError
+                || error.domain == NSPOSIXErrorDomain && [Int(ENOSPC), Int(EDQUOT)].contains(error.code)
+            if full {
+                self = .noSpace
+                return
+            }
+
+            next = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+
+        self = .other
     }
 }
 
@@ -79,17 +150,20 @@ struct ListSnapshot: Codable, Sendable {
 actor SnapshotWriter {
     static let shared = SnapshotWriter()
 
-    func write(_ snapshot: ListSnapshot, to url: URL) {
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(snapshot)
-            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        } catch {
-            // the next save tries again; the list is on the server
-        }
+    func write(_ snapshot: ListSnapshot, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(snapshot)
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    /// The file of a list that was removed, with what was put aside of it.
     func remove(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
+        let files = FileManager.default
+        try? files.removeItem(at: url)
+        let folder = url.deletingLastPathComponent()
+        let aside = url.deletingPathExtension().lastPathComponent + ListSnapshot.asideMark
+        for name in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(aside) {
+            try? files.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 }

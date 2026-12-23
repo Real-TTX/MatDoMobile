@@ -300,11 +300,11 @@ enum QuickAddParser {
     // MARK: - description: "Beschreibung ..." takes the rest of the text
 
     private static func description(_ text: String, _ ctx: ParseContext, _ list: inout [Candidate]) {
-        guard let words = keywordPattern(ctx, .description) else {
+        guard let words = keywordRegex(ctx, .description, then: E + #"\s*:?\s*(?<rest>\S.*)$"#, dotAll: true) else {
             return
         }
 
-        for m in NetRegex(B + "(?:" + words + ")" + E + #"\s*:?\s*(?<rest>\S.*)$"#, dotAll: true).matches(text) {
+        for m in words.matches(text) {
             let rest = m.group("rest").trimmingCharacters(in: .whitespacesAndNewlines)
             list.append(Candidate(kind: .description, start: m.index, length: m.length, slot: .description, name: rest))
         }
@@ -328,11 +328,11 @@ enum QuickAddParser {
             }
         }
 
-        guard let words = keywordPattern(ctx, .project) else {
+        guard let words = keywordRegex(ctx, .project) else {
             return
         }
 
-        for m in NetRegex(B + "(?:" + words + #")\s*:?\s+"#).matches(text) {
+        for m in words.matches(text) {
             let at = m.end
             if let known = longestName(text, at, ctx.projects) {
                 list.append(Candidate(kind: .project, start: m.index, length: m.length + known.length, slot: .project, name: known.name))
@@ -370,8 +370,8 @@ enum QuickAddParser {
             }
         }
 
-        if let words = keywordPattern(ctx, .section) {
-            for m in NetRegex(B + "(?:" + words + #")\s*:?\s+"#).matches(text) {
+        if let words = keywordRegex(ctx, .section) {
+            for m in words.matches(text) {
                 if let known = longestName(text, m.end, sections) {
                     found.append(Candidate(kind: .section, start: m.index, length: m.length + known.length, slot: .section, name: known.name))
                 }
@@ -404,11 +404,11 @@ enum QuickAddParser {
             }
         }
 
-        guard let words = keywordPattern(ctx, .label) else {
+        guard let words = keywordRegex(ctx, .label) else {
             return
         }
 
-        for m in NetRegex(B + "(?:" + words + #")\s*:?\s+"#).matches(text) {
+        for m in words.matches(text) {
             let at = m.end
             if let known = longestName(text, at, ctx.labels) {
                 list.append(Candidate(kind: .label, start: m.index, length: m.length + known.length, name: known.name))
@@ -427,12 +427,12 @@ enum QuickAddParser {
             list.append(Candidate(kind: .priority, start: m.index, length: m.length, slot: .priority, priority: Int(m.group("n")) ?? 4))
         }
 
-        guard let words = keywordPattern(ctx, .priority) else {
+        let levels = "(?<p>[1-4]|eins|zwei|drei|vier|one|two|three|four|hoch|high|mittel|medium|niedrig|low|dringend|urgent)"
+        guard let words = keywordRegex(ctx, .priority, then: #"\s*:?\s*"# + levels + E) else {
             return
         }
 
-        let levels = "(?<p>[1-4]|eins|zwei|drei|vier|one|two|three|four|hoch|high|mittel|medium|niedrig|low|dringend|urgent)"
-        for m in NetRegex(B + "(?:" + words + #")\s*:?\s*"# + levels + E).matches(text) {
+        for m in words.matches(text) {
             let p: Int
             switch m.group("p").lowercased() {
             case "1", "eins", "one", "hoch", "high", "dringend", "urgent": p = 1
@@ -448,8 +448,8 @@ enum QuickAddParser {
     // MARK: - deadline: "Deadline Freitag", "Frist 24.12.", {date}
 
     private static func deadlines(_ text: String, _ ctx: ParseContext, _ list: inout [Candidate]) {
-        if let words = keywordPattern(ctx, .deadline) {
-            for m in NetRegex(B + "(?:" + words + #")\s*:?\s+"#).matches(text) {
+        if let words = keywordRegex(ctx, .deadline) {
+            for m in words.matches(text) {
                 let at = m.end
                 let date = list.enumerated().filter { $0.element.kind == .date && $0.element.start == at && $0.element.date != nil }
                     .sorted { ($0.element.length, -$0.offset) > ($1.element.length, -$1.offset) }.first?.element
@@ -922,8 +922,9 @@ enum QuickAddParser {
 
     // MARK: - helpers
 
-    /// The keywords of a kind as an alternation for a pattern, the longest first; nil when the person has none.
-    private static func keywordPattern(_ ctx: ParseContext, _ kind: KeywordKind) -> String? {
+    /// The keywords of a kind, the longest first, and what follows them; nil when the person has none. The words are anybody's: one that makes no pattern is left out
+    /// (it is kept with the list and synced, and the quick add would end the app with every letter typed).
+    private static func keywordRegex(_ ctx: ParseContext, _ kind: KeywordKind, then rest: String = #"\s*:?\s+"#, dotAll: Bool = false) -> NetRegex? {
         guard let words = ctx.keywords[kind], !words.isEmpty else {
             return nil
         }
@@ -932,13 +933,13 @@ enum QuickAddParser {
         var parts: [String] = []
         for word in words where !word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let escaped = NetRegex.escape(word.trimmingCharacters(in: .whitespacesAndNewlines))
-            if seen.insert(escaped.lowercased()).inserted {
+            if seen.insert(escaped.lowercased()).inserted, (try? NetRegex(checked: escaped)) != nil {
                 parts.append(escaped)
             }
         }
 
         let sorted = parts.enumerated().sorted { ($0.element.utf16.count, -$0.offset) > ($1.element.utf16.count, -$1.offset) }.map(\.element)
-        return sorted.isEmpty ? nil : sorted.joined(separator: "|")
+        return sorted.isEmpty ? nil : try? NetRegex(checked: B + "(?:" + sorted.joined(separator: "|") + ")" + rest, dotAll: dotAll)
     }
 
     /// The longest of `names` that stands at `at` and ends at the end of a word (any case).

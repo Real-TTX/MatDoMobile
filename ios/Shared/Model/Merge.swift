@@ -1,7 +1,7 @@
 import Foundation
 import MatKit
 
-/// The merge per field (ThixDo `docs/CONCEPT.md` › Conflicts), as MatDo's domain package does it (`MatDo.Domain` `TaskRules.Merge`, the shared cases
+/// The merge per field (MatDoDesktop `docs/CONCEPT.md` › Conflicts), as MatDo's domain package does it (`MatDo.Domain` `TaskRules.Merge`, the shared cases
 /// `taskrules.json`, `DomainFixtureTests`): when a save meets a newer version, what this save changed against its base wins, every other field comes from
 /// the newer version; a missing value, null and an empty list are the same. Comments and check-offs are merged by their ids, entry by entry the same way.
 /// The bookkeeping (`revision`, `updatedAt`, `updatedBy`) is set by the caller.
@@ -90,8 +90,8 @@ enum Merge {
         return a == b
     }
 
-    /// The same content (the bookkeeping left out).
+    /// The same content (the bookkeeping left out; a missing value, null and an empty list are the same).
     static func sameContent(_ a: [String: JSONValue], _ b: [String: JSONValue]) -> Bool {
-        a.filter { !bookkeeping.contains($0.key) } == b.filter { !bookkeeping.contains($0.key) }
+        Set(a.keys).union(b.keys).subtracting(bookkeeping).allSatisfy { same(a[$0], b[$0]) }
     }
 }

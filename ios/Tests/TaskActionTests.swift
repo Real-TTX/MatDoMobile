@@ -73,6 +73,65 @@ final class ScheduleTests: XCTestCase {
     }
 }
 
+/// The page "Repeat" (`RepeatChoice`): what it shows is what the task gets.
+final class RepeatChoiceTests: XCTestCase {
+    private let monday = LocalDate(2026, 10, 19)!
+
+    func testARuleOfOnesOwnCountsAsSoonAsItIsSwitchedOn() {
+        var choice = RepeatChoice(nil, due: monday)
+        XCTAssertFalse(choice.isOwn)
+        choice.setOwn(true)
+        XCTAssertEqual(choice.rule, "w:1", "\"every week\" stands below the switch")
+        // never, and the switch once more: the parts below it did not change
+        choice.choose(nil)
+        XCTAssertNil(choice.rule)
+        XCTAssertFalse(choice.isOwn)
+        choice.setOwn(true)
+        XCTAssertEqual(choice.rule, "w:1")
+        choice.setOwn(false)
+        XCTAssertNil(choice.rule, "without the switch nothing on the page would show it")
+    }
+
+    func testAPresetStaysWhenTheSwitchIsTurnedOnAndOff() {
+        var choice = RepeatChoice("w:1:1", due: monday)
+        XCTAssertFalse(choice.isOwn)
+        choice.setOwn(true)
+        XCTAssertEqual(choice.rule, "w:1:1")
+        choice.setOwn(false)
+        XCTAssertEqual(choice.rule, "w:1:1")
+    }
+
+    /// The same rule written another way would count as chosen anew and move the date of the task.
+    func testReadingARuleDoesNotRewriteIt() {
+        for rule in ["wd", "wd;c", "w:1:1,2,3,4,5", "m:1:L", "m:2:1x1", "d:3;c", "y:1", "w:2:6;u=2026-12-31", "m:3;c"] {
+            XCTAssertTrue(Recurrence.isValid(rule), rule)
+            XCTAssertEqual(RepeatChoice(rule, due: monday).rule, rule)
+        }
+
+        XCTAssertTrue(RepeatChoice("wd;c", due: monday).isOwn)
+        XCTAssertEqual(RepeatChoice("wd;c", due: monday).parts.days, [1, 2, 3, 4, 5])
+    }
+
+    func testThePartsMakeTheRule() {
+        var choice = RepeatChoice(nil, due: monday)
+        choice.setOwn(true)
+        var parts = choice.parts
+        parts.every = 2
+        parts.days = [6, 1]
+        choice.change(parts)
+        XCTAssertEqual(choice.rule, "w:2:1,6")
+        parts.fromDone = true
+        choice.change(parts)
+        XCTAssertEqual(choice.rule, "w:2:1,6;c")
+        parts.unit = "m"
+        parts.monthPart = "L"
+        parts.fromDone = false
+        choice.change(parts)
+        XCTAssertEqual(choice.rule, "m:2:L")
+        XCTAssertEqual(RepeatChoice(choice.rule, due: monday).parts.monthPart, "L")
+    }
+}
+
 /// Deleting and scheduling through the store, in every kind of list: on this iPhone, synced with MatCloud, a MatDo – the task goes with its
 /// sub-tasks, here and on the server, and stays gone (a restart, the widgets' snapshot, MatDo's answer to an earlier change).
 @MainActor

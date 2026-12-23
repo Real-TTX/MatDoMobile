@@ -106,7 +106,7 @@ struct TaskQuery: EntityStringQuery {
         let lists = IntentLists.live
         return identifiers.compactMap { identifier in
             let parts = EntityID.split(identifier)
-            guard parts.count == 2, let store = lists.store(parts[0]), let task = store.data.tasks[store.currentID(parts[1])] else { return nil }
+            guard parts.count == 2, let store = lists.store(parts[0]), let task = store.task(parts[1]) else { return nil }
             return TaskEntity(task, in: store)
         }
     }
@@ -116,9 +116,7 @@ struct TaskQuery: EntityStringQuery {
     static func suggested(limit: Int) -> [TaskEntity] {
         let lists = IntentLists.live
         let tasks = lists.stores.flatMap { store in store.index.open.map { (store, $0) } }
-            .sorted { ListIndex.byDue($0.1, $1.1) }
-            .prefix(limit)
-        return tasks.map { TaskEntity($0.1, in: $0.0) }
+        return ListIndex.inDueOrder(tasks) { $0.1 }.prefix(limit).map { TaskEntity($0.1, in: $0.0) }
     }
 
     /// The tasks whose title or description has the text (case and accents do not matter), open ones first, the nearest first.
@@ -137,12 +135,8 @@ struct TaskQuery: EntityStringQuery {
             }
         }
 
-        found.sort { a, b in
-            if a.1.isCompleted != b.1.isCompleted { return !a.1.isCompleted }
-            return ListIndex.byDue(a.1, b.1)
-        }
-
-        return found.prefix(limit).map { TaskEntity($0.1, in: $0.0) }
+        let ordered = ListIndex.inDueOrder(found) { $0.1 }
+        return (ordered.filter { !$0.1.isCompleted } + ordered.filter { $0.1.isCompleted }).prefix(limit).map { TaskEntity($0.1, in: $0.0) }
     }
 }
 
@@ -251,7 +245,7 @@ struct ProjectQuery: EntityStringQuery {
         let lists = IntentLists.live
         return identifiers.compactMap { identifier in
             let parts = EntityID.split(identifier)
-            guard parts.count == 2, let store = lists.store(parts[0]), let project = store.data.projects[store.currentID(parts[1])] else { return nil }
+            guard parts.count == 2, let store = lists.store(parts[0]), let project = store.project(parts[1]) else { return nil }
             return ProjectEntity(project, in: store)
         }
     }
@@ -299,13 +293,26 @@ struct SectionQuery: EntityQuery {
     var addTaskList
 
     func entities(for identifiers: [String]) async throws -> [SectionEntity] {
-        let wanted = Set(identifiers)
-        return await Self.all(list: nil, project: nil).filter { wanted.contains($0.id) }
+        await Self.sections(identifiers)
     }
 
     func suggestedEntities() async throws -> [SectionEntity] {
         let project = addTaskProject?.project
         return await Self.all(list: project?.listID ?? addTaskList?.list.id, project: project?.projectID)
+    }
+
+    @MainActor
+    static func sections(_ identifiers: [String]) -> [SectionEntity] {
+        let lists = IntentLists.live
+        return identifiers.compactMap { identifier in
+            let parts = EntityID.split(identifier, 3)
+            guard parts.count == 3, let store = lists.store(parts[0]), let project = store.project(parts[1]),
+                  let section = project.sections.first(where: { $0.id == store.currentID(parts[2]) }) else {
+                return nil
+            }
+
+            return SectionEntity(id: EntityID.make(store.connection.id, project.id, section.id), name: section.name, projectName: store.projectName(project.id))
+        }
     }
 
     /// The sections of a project – or of every project of a list (or of every list).
@@ -314,7 +321,7 @@ struct SectionQuery: EntityQuery {
         let lists = IntentLists.live
         let stores = list == nil && project != nil ? [lists.store(nil)].compactMap { $0 } : lists.stores(list)
         return stores.flatMap { store in
-            store.index.projects.filter { project == nil || $0.id == project }.flatMap { p in
+            store.index.projects.filter { project == nil || $0.id == project.map(store.currentID) }.flatMap { p in
                 p.sections.map { SectionEntity(id: EntityID.make(store.connection.id, p.id, $0.id), name: $0.name, projectName: store.projectName(p.id)) }
             }
         }
@@ -350,9 +357,7 @@ struct LabelEntity: AppEntity, Identifiable {
 
     /// MatDo's names of labels have no spaces (MatDo makes them `-`) and no "@".
     static func cleanName(_ text: String) -> String {
-        var name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        while name.hasPrefix("@") { name.removeFirst() }
-        return name.split(whereSeparator: \.isWhitespace).joined(separator: "-")
+        DoLabel.cleanName(text)
     }
 }
 
@@ -392,7 +397,7 @@ struct LabelQuery: EntityStringQuery {
                 return LabelEntity(id: identifier, name: String(parts[1].dropFirst()), listName: store.connection.name)
             }
 
-            guard let label = store.data.labels[store.currentID(parts[1])] else { return nil }
+            guard let label = store.label(parts[1]) else { return nil }
             return LabelEntity(id: EntityID.make(store.connection.id, label.id), name: label.name, listName: store.connection.name)
         }
     }
@@ -465,7 +470,7 @@ struct MemberQuery: EntityQuery {
     /// The members of the team of a project (MatDo only, online); none for a project of one's own or a list on this iPhone.
     @MainActor
     static func members(list: String, project: String) async -> [MemberEntity] {
-        guard let store = IntentLists.live.store(list), store.isMatDo, store.data.projects[project]?.teamId != nil else { return [] }
+        guard let store = IntentLists.live.store(list), store.isMatDo, store.project(project)?.teamId != nil else { return [] }
         return await store.members(of: project).map { MemberEntity(id: EntityID.make(list, project, $0.id), name: $0.name) }
     }
 

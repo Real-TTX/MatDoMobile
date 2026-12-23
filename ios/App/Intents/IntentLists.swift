@@ -20,7 +20,9 @@ struct IntentLists {
     static var live: IntentLists {
         if let override { return override }
         let model = AppModel.shared
-        return IntentLists(stores: model.connections.compactMap { model.stores[$0.id] }, currentID: model.currentID)
+        model.ensureLoaded()
+        // a list that cannot be read yet is not an empty one
+        return IntentLists(stores: model.connections.compactMap { model.stores[$0.id] }.filter { !$0.isLocked }, currentID: model.currentID)
     }
 
     /// The list with that id, nil: the one the app shows.
@@ -57,14 +59,14 @@ struct IntentLists {
             await store.flush()
         }
 
-        changed()
+        await changed()
     }
 
-    /// The widgets, the reminders and Siri's names after a change (not in the tests: their lists are not the app's).
-    static func changed() {
+    /// The widgets and the reminders after a change (not in the tests: their lists are not the app's). Returns when they are right: the app may stop after that.
+    static func changed() async {
         guard override == nil else { return }
-        WidgetSync.shared.update()
-        Reminders.shared.schedule()
+        await WidgetSync.shared.update()
+        await Reminders.shared.plan()
     }
 
     @MainActor
@@ -93,6 +95,7 @@ enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
     case notATeamProject
     case unreadableRepetition(String)
     case readOnly
+    case tooLong(Int)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -102,9 +105,10 @@ enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
         case .taskGone: return "This task is not in MatDo any more."
         case .projectElsewhere(let list): return "The project belongs to the list \(list)."
         case .sectionElsewhere: return "The section belongs to another project."
-        case .notATeamProject: return "Only a task of a team project of a MatDo can be assigned."
+        case .notATeamProject: return "Only tasks in a team project on a server can be assigned."
         case .unreadableRepetition(let text): return "MatDo cannot read “\(text)” as a repetition."
         case .readOnly: return "A newer MatDo made this task: it can only be changed there."
+        case .tooLong(let excess): return "Too long by \(excess) characters."
         }
     }
 }
@@ -123,7 +127,7 @@ enum EntityID {
 extension ListStore {
     /// The name of a project as the app shows it (the inbox in the language of the app).
     func projectName(_ id: String?) -> String {
-        guard let project = id.flatMap({ data.projects[$0] }) else { return String(localized: "Inbox") }
+        guard let project = id.flatMap(project) else { return String(localized: "Inbox") }
         return project.isInbox ? String(localized: "Inbox") : project.name
     }
 }

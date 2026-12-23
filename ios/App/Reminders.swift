@@ -1,10 +1,9 @@
 import Foundation
 import UserNotifications
 
-/// The reminders of the tasks with a time (local notifications, the nearest 60 of every list – iOS keeps 64), with the actions Erledigt and Morgen –
-/// at the time or 10/30/60 minutes before (as MatDo's Einstellungen › Benachrichtigungen) –, the daily overview at a time of the person's (the next
-/// 7 days, each with what is due then), and the number on the icon: the tasks due today and overdue (only when the person switched it on). The settings
-/// are this iPhone's (MatDo keeps those of its web push for itself).
+/// The local notifications: the tasks with a time – at that time or 10/30/60 minutes before (as MatDo's Einstellungen › Benachrichtigungen), with the actions
+/// Erledigt and Morgen –, the daily overview at a time of the person's and the number on the icon: the tasks due today and overdue (only when the person
+/// switched it on). What they say and when is `ReminderPlan`; here iOS gets it. The settings are this iPhone's (MatDo keeps those of its web push for itself).
 @MainActor
 final class Reminders {
     static let shared = Reminders()
@@ -12,14 +11,33 @@ final class Reminders {
     static let category = "task"
     static let doneAction = "done"
     static let tomorrowAction = "tomorrow"
-    private static let prefix = "task."
-    private static let digestPrefix = "digest."
-    private static let limit = 60
 
     /// Minutes before the time of a task (0 = at the time).
     static let leadChoices = [0, 10, 30, 60]
 
+    private let center: ReminderCenter
+    private let stores: @MainActor () -> [ListStore]?
+    private let settings: @MainActor () -> ReminderPlan.Settings
+    private let now: () -> Date
+    private let defaults: UserDefaults
     private var pending: Task<Void, Never>?
+    private var running: Task<Void, Never>?
+    private var isDue = false
+
+    /// The app's; the tests bring their own of everything.
+    /// - Parameter stores: the lists; nil before they are read: the reminders of a list that is not there yet would go.
+    init(center: ReminderCenter? = nil,
+         stores: @escaping @MainActor () -> [ListStore]? = { AppModel.shared.isLoaded ? Array(AppModel.shared.stores.values) : nil },
+         settings: @escaping @MainActor () -> ReminderPlan.Settings = { Reminders.chosen },
+         now: @escaping () -> Date = { Date() }, defaults: UserDefaults = AppGroup.defaults) {
+        self.center = center ?? SystemReminderCenter()
+        self.stores = stores
+        self.settings = settings
+        self.now = now
+        self.defaults = defaults
+    }
+
+    // MARK: settings
 
     static var enabled: Bool {
         get { AppGroup.defaults.object(forKey: "reminders.enabled") as? Bool ?? true }
@@ -51,6 +69,12 @@ final class Reminders {
         set { AppGroup.defaults.set(newValue, forKey: "reminders.iconNumber") }
     }
 
+    static var chosen: ReminderPlan.Settings {
+        ReminderPlan.Settings(enabled: enabled, minutesBefore: minutesBefore, digest: digest ? digestTime : nil, badge: badge)
+    }
+
+    // MARK: iOS
+
     static func registerCategories() {
         let done = UNNotificationAction(identifier: doneAction, title: String(localized: "Mark done"), options: [])
         let tomorrow = UNNotificationAction(identifier: tomorrowAction, title: String(localized: "Tomorrow"), options: [])
@@ -58,6 +82,7 @@ final class Reminders {
     }
 
     /// Asks once whether MatDo may remind (the question of the system).
+    @discardableResult
     static func requestPermission() async -> Bool {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
@@ -68,87 +93,154 @@ final class Reminders {
         return settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
     }
 
+    /// The person does not let MatDo notify: only iOS's settings change that.
+    static func isDenied() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
+    // MARK: planning
+
     /// Plans again a moment after the last change (a check-off, a sync).
     func scheduleSoon() {
         pending?.cancel()
         pending = Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled else { return }
-            schedule()
+            pending = nil
+            await plan()
         }
     }
 
-    /// The reminders of every list, planned again.
-    func schedule() {
-        let center = UNUserNotificationCenter.current()
-        let stores = Array(AppModel.shared.stores.values)
-        let now = Date()
-        let today = LocalDate.today()
-        var requests: [UNNotificationRequest] = []
-        var dueToday = 0
-        for store in stores {
-            for task in store.data.tasks.values where !task.isCompleted {
-                if let due = task.dueDate, due <= today {
-                    dueToday += 1
+    /// Plans everything again and returns when iOS has it. One run after the other: an older one that is still at it would put back the reminder of a task that was
+    /// checked off meanwhile.
+    func plan() async {
+        pending?.cancel()
+        pending = nil
+        isDue = true
+        if running == nil {
+            running = Task {
+                while isDue {
+                    isDue = false
+                    await handOver()
                 }
 
-                guard Self.enabled, let due = task.dueDate, let time = task.dueTime else { continue }
-                let moment = due.date(time: time).addingTimeInterval(-Double(Self.minutesBefore) * 60)
-                guard moment > now else { continue }
-                let content = UNMutableNotificationContent()
-                content.title = task.content
-                content.body = [store.index.projectsByID[task.projectId ?? ""].map { $0.isInbox ? String(localized: "Inbox") : $0.name }, DayText.time(time)]
-                    .compactMap { $0 }.joined(separator: " · ")
-                content.sound = .default
-                content.categoryIdentifier = Self.category
-                content.threadIdentifier = store.connection.id
-                content.userInfo = ["connection": store.connection.id, "task": task.id]
-                var parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: moment)
-                parts.second = 0
-                let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-                requests.append(UNNotificationRequest(identifier: "\(Self.prefix)\(store.connection.id).\(task.id).\(due.iso)T\(time.text).\(task.revision)", content: content, trigger: trigger))
+                running = nil
             }
         }
 
-        // the daily overview: one for each of the next 7 days with what is due then (overdue included), none for an empty day
-        if Self.digest {
-            let open = stores.flatMap { store in store.data.tasks.values.filter { !$0.isCompleted && $0.dueDate != nil } }
-            for offset in 0..<7 {
-                let day = today.adding(days: offset)
-                let moment = day.date(time: Self.digestTime)
-                guard moment > now else { continue }
-                let due = open.filter { $0.dueDate! <= day }.sorted(by: ListIndex.byDue)
-                guard !due.isEmpty else { continue }
-                let content = UNMutableNotificationContent()
-                content.title = String(localized: "Today in MatDo")
-                content.body = String(localized: "\(due.count) tasks") + ": " + due.prefix(4).map(\.content).joined(separator: ", ") + (due.count > 4 ? " …" : "")
-                content.sound = .default
-                content.threadIdentifier = "digest"
-                var parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: moment)
-                parts.second = 0
-                requests.append(UNNotificationRequest(identifier: "\(Self.digestPrefix)\(day.iso).\(due.count).\(due.prefix(4).map(\.id).joined(separator: ","))",
-                                                      content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
-            }
-        }
+        await running?.value
+    }
 
-        requests.sort { a, b in
-            let x = (a.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? .distantFuture
-            let y = (b.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? .distantFuture
-            return x < y
-        }
-
-        let chosen = Array(requests.prefix(Self.limit))
-        let badgeCount = Self.badge ? dueToday : 0
-        Task {
-            let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.prefix) || $0.hasPrefix(Self.digestPrefix) }
-            let keep = Set(chosen.map(\.identifier))
-            center.removePendingNotificationRequests(withIdentifiers: old.filter { !keep.contains($0) })
-            let existing = Set(old)
-            for request in chosen where !existing.contains(request.identifier) {
-                try? await center.add(request)
+    private func handOver() async {
+        guard let stores = self.stores() else { return }
+        let now = self.now()
+        let said = told(now, stores)
+        let plan = ReminderPlan(stores.map(\.reminders), settings: settings(), now: now, said: Set(said.keys))
+        let wanted = Set(plan.items.map(\.identifier))
+        let waiting = Set(await center.pending().filter(ReminderPlan.isOurs))
+        center.removePending(Array(waiting.subtracting(wanted)))
+        var planned = said
+        for item in plan.items {
+            if !waiting.contains(item.identifier) {
+                do {
+                    try await center.add(item)
+                } catch {
+                    // not allowed: nothing was said then
+                    continue
+                }
             }
 
-            try? await center.setBadgeCount(badgeCount)
+            if let subject = item.subject { planned[subject] = item.moment }
         }
+
+        remember(planned)
+        let outdated = await center.delivered().filter { entry in
+            guard let subject = entry.subject else { return false }
+            return !subject.isStill(stores.first { $0.connection.id == subject.list }?.task(subject.task))
+        }
+        center.removeDelivered(outdated.map(\.identifier))
+        await center.setBadge(plan.badge)
+    }
+
+    // MARK: what was said
+
+    private struct Told: Codable {
+        let subject: ReminderSubject
+        let moment: Date
+    }
+
+    /// The tasks iOS has reminded of whose time is still to come: with the minutes before they must not be said once more at that time.
+    private func told(_ now: Date, _ stores: [ListStore]) -> [ReminderSubject: Date] {
+        let kept = defaults.data(forKey: "reminders.planned").flatMap { try? JSONDecoder().decode([Told].self, from: $0) } ?? []
+        var told: [ReminderSubject: Date] = [:]
+        for entry in kept where entry.moment <= now && entry.subject.due.date(time: entry.subject.time) > now {
+            var subject = entry.subject
+            // MatDo gave the task its number meanwhile
+            if let store = stores.first(where: { $0.connection.id == subject.list }) { subject.task = store.currentID(subject.task) }
+            told[subject] = entry.moment
+        }
+
+        return told
+    }
+
+    private func remember(_ planned: [ReminderSubject: Date]) {
+        defaults.set(try? JSONEncoder().encode(planned.map { Told(subject: $0.key, moment: $0.value) }), forKey: "reminders.planned")
+    }
+}
+
+/// What the reminders need of iOS's notifications.
+@MainActor
+protocol ReminderCenter {
+    /// The identifiers of the notifications that wait for their time.
+    func pending() async -> [String]
+    /// Those that lie in the notification centre.
+    func delivered() async -> [(identifier: String, subject: ReminderSubject?)]
+    func add(_ item: ReminderPlan.Item) async throws
+    func removePending(_ identifiers: [String])
+    func removeDelivered(_ identifiers: [String])
+    func setBadge(_ number: Int) async
+}
+
+struct SystemReminderCenter: ReminderCenter {
+    private var center: UNUserNotificationCenter { .current() }
+
+    func pending() async -> [String] {
+        await center.pendingNotificationRequests().map(\.identifier)
+    }
+
+    func delivered() async -> [(identifier: String, subject: ReminderSubject?)] {
+        await center.deliveredNotifications().map(\.request).map { ($0.identifier, ReminderSubject(identifier: $0.identifier, userInfo: $0.content.userInfo)) }
+    }
+
+    func add(_ item: ReminderPlan.Item) async throws {
+        let content = UNMutableNotificationContent()
+        if let badge = item.badge {
+            content.badge = NSNumber(value: badge)
+        } else {
+            content.title = item.title
+            content.body = item.body
+            content.sound = .default
+            content.threadIdentifier = item.subject?.list ?? "digest"
+        }
+
+        if let subject = item.subject {
+            content.categoryIdentifier = Reminders.category
+            content.userInfo = ["connection": subject.list, "task": subject.task]
+        }
+
+        let trigger = UNCalendarNotificationTrigger(dateMatching: ReminderPlan.trigger(item.moment), repeats: false)
+        try await center.add(UNNotificationRequest(identifier: item.identifier, content: content, trigger: trigger))
+    }
+
+    func removePending(_ identifiers: [String]) {
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    func removeDelivered(_ identifiers: [String]) {
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+    }
+
+    func setBadge(_ number: Int) async {
+        try? await center.setBadgeCount(number)
     }
 }

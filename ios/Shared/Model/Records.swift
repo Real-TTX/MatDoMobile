@@ -1,7 +1,7 @@
 import Foundation
 import MatKit
 
-/// A record of a list in ThixDo's format (ThixDo `docs/FORMAT.md`): the same JSON is a file of a folder list, an item of MatCloud and a body of
+/// A record of a list in the format of the task family (MatDoDesktop `docs/FORMAT.md`): the same JSON is a file of a folder list, an item of MatCloud and a body of
 /// MatDo's app API. It is kept as the JSON it came as – properties a newer client wrote survive this one (`unknown properties are kept`) – and read
 /// through typed properties.
 protocol Record: Hashable, Sendable {
@@ -143,6 +143,14 @@ struct DoProject: Record, Identifiable {
     /// The fixed id of the inbox of a MatCloud (and folder) list (FORMAT.md): two devices that start a new list at once write the same record.
     static let inboxID = "inbox"
 
+    /// The words for the inbox in the languages of MatDo: a text means the inbox by either one, and no other project may be called so.
+    static let inboxNames = ["Eingang", "Inbox"]
+
+    static func isInboxName(_ name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return inboxNames.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
     /// A new project; the inbox of a MatCloud list has the id `inbox`.
     static func new(name: String, color: String = "#808080", isInbox: Bool = false, sortOrder: Int, by device: String, now: Date = Date()) -> DoProject {
         DoProject(fields: [
@@ -176,6 +184,16 @@ struct DoLabel: Record, Identifiable {
 
     var isFavorite: Bool { bool("isFavorite") }
     var sortOrder: Double { number("sortOrder") }
+
+    /// A name as MatDo keeps it: no "@" in front, one word (a space ends a label in a text).
+    static func cleanName(_ text: String) -> String {
+        var name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.hasPrefix("@") {
+            name.removeFirst()
+        }
+
+        return name.split(whereSeparator: \.isWhitespace).joined(separator: "-")
+    }
 
     static func new(name: String, color: String = "#808080", sortOrder: Int, by device: String, now: Date = Date()) -> DoLabel {
         DoLabel(fields: [

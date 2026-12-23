@@ -94,6 +94,70 @@ final class ListDataTests: XCTestCase {
         XCTAssertTrue(data.tasks.isEmpty)
     }
 
+    // MARK: names
+
+    private func project(_ id: String, _ name: String, archived: Bool = false, team: String? = nil) -> DoProject {
+        var project = DoProject.new(name: name, sortOrder: 1, by: "t")
+        project.fields["id"] = .string(id)
+        project.fields["isArchived"] = .bool(archived)
+        project.fields["teamId"] = .optional(team)
+        return project
+    }
+
+    private func named(_ projects: DoProject...) -> ListData {
+        var data = ListData()
+        var inbox = project("1", "Eingang")
+        inbox.fields["isInbox"] = true
+        for project in [inbox] + projects { data.projects[project.id] = project }
+        return data
+    }
+
+    func testAProjectInATextIsNeverOneOfTheArchive() {
+        let data = named(project("8", "Urlaub", archived: true), project("12", "Urlaub"), project("9", "Garten", archived: true))
+        for _ in 0 ..< 5 { XCTAssertEqual(data.project(named: "urlaub")?.id, "12") }
+        XCTAssertNil(data.project(named: "Garten"))
+    }
+
+    func testOnesOwnProjectComesBeforeOneOfATeam() {
+        let data = named(project("3", "Haushalt", team: "7"), project("20", "Haushalt"), project("4", "Putzen", team: "8"), project("15", "Putzen", team: "7"))
+        XCTAssertEqual(data.project(named: "Haushalt")?.id, "20")
+        XCTAssertEqual(data.project(named: "Putzen")?.id, "4", "then the smaller id: the same text always means the same project")
+    }
+
+    func testBothWordsForTheInboxAreTheInbox() {
+        let data = named(project("5", "Inbox"))
+        for word in ["Inbox", "Eingang", "inbox"] {
+            XCTAssertEqual(data.project(named: word)?.id, "1", word)
+            let read = QuickAddParser.parse("Anrufen #\(word)", data.parseContext(today: today, now: LocalTime(10, 0)!))
+            XCTAssertEqual(read.title, "Anrufen", word)
+            XCTAssertEqual(read.project.flatMap { data.project(named: $0)?.id }, "1", word)
+        }
+    }
+
+    /// MatDo keeps the names of one's own projects apart, and those of each team; the archive counts, and the words for the inbox are taken.
+    func testWhichNamesAreTaken() {
+        var data = named(project("8", "Urlaub", archived: true), project("3", "Haushalt", team: "7"))
+        data.projects["8"]?.sections = [DoSection(id: "80", name: "Packen", sortOrder: 0)]
+        XCTAssertEqual(data.project(taking: " urlaub ", team: nil)?.id, "8")
+        XCTAssertNil(data.project(taking: "Urlaub", team: nil, except: "8"))
+        XCTAssertNil(data.project(taking: "Haushalt", team: nil))
+        XCTAssertEqual(data.project(taking: "Haushalt", team: "7")?.id, "3")
+        XCTAssertEqual(data.project(taking: "Inbox", team: "7")?.id, "1")
+        XCTAssertEqual(data.section(taking: "packen", in: "8")?.id, "80")
+        XCTAssertNil(data.section(taking: "Packen", in: "3"))
+    }
+
+    /// Two of one name may be there from before (one in the archive): each of them can still be edited.
+    func testANameIsOnlyInTheWayWhenItIsNew() {
+        let data = named(project("8", "Urlaub", archived: true), project("9", "Urlaub"), project("3", "Haushalt"), project("4", "Urlaub", team: "7"))
+        let holiday = data.projects["9"]
+        XCTAssertNil(data.namesake(of: holiday, named: "Urlaub", team: nil))
+        XCTAssertNil(data.namesake(of: holiday, named: "URLAUB ", team: nil))
+        XCTAssertEqual(data.namesake(of: holiday, named: "Haushalt", team: nil)?.id, "3")
+        XCTAssertEqual(data.namesake(of: holiday, named: "Urlaub", team: "7")?.id, "4")
+        XCTAssertNotNil(data.namesake(of: nil, named: "Urlaub", team: nil))
+    }
+
     func testUnknownFieldsOfANewerClientSurvive() throws {
         let json = try JSONValue.parse(#"{"id":"7","revision":3,"content":"A","priority":2,"future":{"x":1}}"#)
         var task = try XCTUnwrap(DoTask(json: json))
@@ -267,6 +331,80 @@ final class CloudStoreTests: XCTestCase {
         store.delete(id)
         await store.sync()
         XCTAssertTrue(cloud.item("tasks", id)?.isDeleted == true)
+    }
+
+    /// The clock of the other device is three minutes ahead: the delete is later than what it deletes, whatever this iPhone's clock says.
+    func testADeleteWinsAgainstAClockThatIsAhead() async throws {
+        let store = store()
+        await store.sync()
+        let ahead = Date().addingTimeInterval(180)
+        let theirs = DoTask.new(content: "Vom PC", projectId: DoProject.inboxID, by: "ANNA-PC", now: ahead)
+        cloud.put("tasks", theirs.id, theirs.json, updatedAt: ahead)
+        await store.sync()
+        XCTAssertNotNil(store.data.tasks[theirs.id])
+        store.delete(theirs.id)
+        await store.sync()
+        XCTAssertEqual(cloud.item("tasks", theirs.id)?.isDeleted, true)
+        XCTAssertNil(store.data.tasks[theirs.id])
+        XCTAssertEqual(store.pending, 0)
+    }
+
+    func testAFullAccountIsSaidInTheWordsOfTheCloud() async throws {
+        let store = store()
+        await store.sync()
+        let text = "Dein Speicher ist voll: 1 GB von 1 GB belegt."
+        cloud.pushRefusal = .error(507, text)
+        let id = try XCTUnwrap(store.quickAdd("Hecke schneiden"))
+        await store.sync()
+        XCTAssertEqual(store.state, .failed(text), "there is a network: it must not say offline")
+        XCTAssertEqual(store.pending, 1)
+
+        // a cloud that is busy or restarts has nothing to say: the change waits as without a network
+        for status in [408, 429, 502, 503, 504] {
+            cloud.pushRefusal = .answer(status, Data("<html></html>".utf8))
+            await store.sync()
+            XCTAssertEqual(store.state, .offline, "\(status)")
+        }
+
+        cloud.pushRefusal = nil
+        await store.sync()
+        XCTAssertEqual(store.state, .ok)
+        XCTAssertEqual(store.pending, 0)
+        XCTAssertNotNil(cloud.record("tasks", id))
+    }
+
+    func testATaskTooLongForTheCloudStaysHereAndIsSaidOnce() async throws {
+        let store = store()
+        await store.sync()
+        let long = try XCTUnwrap(store.quickAdd("Protokoll"))
+        store.update(long, ["description": .string(String(repeating: "a", count: MatCloudClient.maxDataLength + 1))])
+        let other = try XCTUnwrap(store.quickAdd("Hecke schneiden"))
+        await store.sync()
+        XCTAssertEqual(store.state, .ok)
+        XCTAssertNotNil(cloud.record("tasks", other), "the others go up")
+        XCTAssertNil(cloud.record("tasks", long))
+        XCTAssertEqual(store.pending, 1, "the list does not count as synced")
+        XCTAssertEqual(store.message?.contains("Protokoll"), true)
+
+        store.toldOfMessage()
+        await store.sync()
+        XCTAssertNil(store.message, "said once")
+        XCTAssertEqual(store.pending, 1)
+
+        store.update(long, ["description": "kurz"])
+        await store.sync()
+        XCTAssertEqual(cloud.record("tasks", long)?["description"], "kurz")
+        XCTAssertEqual(store.pending, 0)
+    }
+
+    func testASyncThatBringsNothingTouchesNothing() async throws {
+        let store = store()
+        await store.sync()
+        var changes = 0
+        store.onChange = { changes += 1 }
+        await store.sync()
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(cloud.pushes.count, 1, "only the inbox and the keywords of the start")
     }
 
     func testARemovedDeviceIsSignedOut() async throws {

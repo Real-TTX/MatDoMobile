@@ -18,8 +18,13 @@
 "Project" = "Projekt";
 "Section" = "Abschnitt";
 "Loading the list …" = "Die Liste wird geladen …";
+"Loading …" = "Wird geladen …";
+"Not loaded yet" = "Noch nicht geladen";
 "Nothing to do" = "Nichts zu tun";
-"Add your first task – the quick add reads dates, #projects, @labels and p1–p4." = "Leg deine erste Aufgabe an – die Schnelleingabe liest Daten, #Projekte, @Labels und p1–p4.";
+"Add your first task – the quick add reads dates, #projects, @labels and p1–p4." = "Leg deine erste Aufgabe an – die Schnelleingabe erkennt Datum, #Projekte, @Labels und p1–p4.";
+"Tasks with a date show up here." = "Hier stehen Aufgaben mit Datum.";
+"No tasks in this project yet." = "In diesem Projekt gibt es noch keine Aufgaben.";
+"No open tasks with this label." = "Keine offenen Aufgaben mit diesem Label.";
 "Add a task" = "Aufgabe hinzufügen";
 "Add task" = "Aufgabe hinzufügen";
 "Nothing due today" = "Heute ist nichts fällig";
@@ -27,6 +32,7 @@
 "Nothing in the next two weeks" = "In den nächsten zwei Wochen steht nichts an";
 "Nothing completed yet" = "Noch nichts erledigt";
 "What you check off shows here." = "Was du abhakst, steht hier.";
+"Load older" = "Ältere laden";
 "No tasks" = "Keine Aufgaben";
 
 /* Zeile einer Aufgabe, Menü */
@@ -37,6 +43,8 @@
 "Its sub-tasks go with it." = "Ihre Unteraufgaben werden mitgelöscht.";
 "Show sub-tasks" = "Unteraufgaben zeigen";
 "Hide sub-tasks" = "Unteraufgaben ausblenden";
+"Sub-tasks: %lld" = "Unteraufgaben: %lld";
+"Comments: %lld" = "Kommentare: %lld";
 "Edit" = "Bearbeiten";
 "Date" = "Datum";
 "This weekend" = "Am Wochenende";
@@ -53,10 +61,14 @@
 "Add project" = "Projekt hinzufügen";
 "Add label" = "Label hinzufügen";
 "Delete label" = "Label löschen";
+"Delete the label “%@”?" = "Label „%@“ löschen?";
+"It is removed from all tasks." = "Es wird von allen Aufgaben entfernt.";
 "Add section" = "Abschnitt hinzufügen";
 "Rename section" = "Abschnitt umbenennen";
 "Rename" = "Umbenennen";
 "Delete section" = "Abschnitt löschen";
+"Delete the section “%@”?" = "Abschnitt „%@“ löschen?";
+"Its tasks stay in the project." = "Die Aufgaben bleiben im Projekt.";
 "Section menu" = "Menü des Abschnitts";
 "Edit project" = "Projekt bearbeiten";
 "New project" = "Neues Projekt";
@@ -64,7 +76,7 @@
 "Delete the project with its tasks?" = "Das Projekt mit seinen Aufgaben löschen?";
 "New label" = "Neues Label";
 "Name" = "Name";
-"Favourite" = "Favorit";
+"Favorite" = "Favorit";
 "Save" = "Speichern";
 "Add" = "Hinzufügen";
 "Cancel" = "Abbrechen";
@@ -89,7 +101,9 @@
 /* Seite einer Aufgabe */
 "This task is gone" = "Diese Aufgabe gibt es nicht mehr";
 "It was deleted, perhaps on another device." = "Sie wurde gelöscht, vielleicht auf einem anderen Gerät.";
-"A newer MatDo or ThixDo wrote this task: it is shown, not changed." = "Ein neueres MatDo oder ThixDo hat diese Aufgabe geschrieben: Sie wird gezeigt, nicht geändert.";
+"Discard changes?" = "Änderungen verwerfen?";
+"Discard" = "Verwerfen";
+"A newer version of MatDo wrote this task: it is shown, not changed." = "Eine neuere Version von MatDo hat diese Aufgabe geschrieben: Sie wird gezeigt, nicht geändert.";
 "Title" = "Titel";
 "Deadline" = "Frist";
 "No section" = "Kein Abschnitt";
@@ -102,19 +116,34 @@
 "Comments" = "Kommentare";
 "Comment" = "Kommentar";
 "Send comment" = "Kommentar senden";
+"Delete the comment?" = "Kommentar löschen?";
 "History" = "Verlauf";
-"for %@" = "für %@";
-"for %@ – next %@" = "für %1$@ – nächstes Mal %2$@";
+"Due: %@" = "Fällig: %@";
+"Due: %@ · next: %@" = "Fällig: %1$@ · nächster Termin: %2$@";
 "Delete task" = "Aufgabe löschen";
 "Created %@" = "Angelegt %@";
-"Not saved" = "Nicht gesichert";
+
+/* Was nicht gespeichert werden konnte */
+"Not everything was saved" = "Nicht alles wurde gespeichert";
+"“%@” was not saved: %@" = "„%1$@“ wurde nicht gespeichert: %2$@";
+"“%@” is saved, but not all of it: %@" = "„%1$@“ ist gespeichert, aber nicht vollständig: %2$@";
+"“%@” could not be saved and stays only on this iPhone for now." = "„%@“ konnte nicht gespeichert werden und bleibt vorerst nur auf diesem iPhone.";
+"A change could not be saved and stays only on this iPhone for now." = "Eine Änderung konnte nicht gespeichert werden und bleibt vorerst nur auf diesem iPhone.";
+"“%@” is in the inbox now. %@" = "„%1$@“ liegt jetzt im Eingang. %2$@";
+"“%@” is too long for MatCloud and stays only on this iPhone. Shorten the description or the comments." = "„%@“ ist zu lang für MatCloud und bleibt nur auf diesem iPhone. Kürze die Beschreibung oder die Kommentare.";
+"Not saved: there is no space left on this iPhone. Please free some." = "Nicht gespeichert: Auf diesem iPhone ist kein Platz mehr. Bitte gib Speicher frei.";
+"Not saved: the list could not be written on this iPhone. Please leave the app open." = "Nicht gespeichert: Die Liste konnte auf diesem iPhone nicht abgelegt werden. Bitte lass die App offen.";
+"Try again" = "Erneut versuchen";
+"The data of “%@” could not be read" = "Die Daten von „%@“ waren nicht lesbar";
+"MatDo put the file aside and starts with a new one. It is kept as long as you delete neither the app nor the list: contact support, perhaps the tasks can still be rescued." = "MatDo hat die Datei beiseitegelegt und beginnt mit einer neuen. Sie bleibt erhalten, solange du weder die App noch die Liste löschst: Melde dich beim Support, vielleicht lassen sich die Aufgaben noch retten.";
+"MatDo put the file aside and loads the list again. Changes that had not been sent yet may be missing." = "MatDo hat die Datei beiseitegelegt und lädt die Liste neu. Änderungen, die noch nicht übertragen waren, fehlen vielleicht.";
 
 /* Datum und Wiederholung */
 "Time" = "Uhrzeit";
 "Repeat" = "Wiederholen";
 "Never" = "Nie";
 "Own rule" = "Eigene Regel";
-"Every %lld" = "Alle %lld";
+"Interval: %lld" = "Abstand: %lld";
 "Unit" = "Einheit";
 "Days" = "Tage";
 "Weeks" = "Wochen";
@@ -154,73 +183,76 @@
 "last" = "letzten";
 
 /* Anmelden */
-"Your tasks – on this iPhone, in MatCloud or on your own MatDo." = "Deine Aufgaben – auf diesem iPhone, in der MatCloud oder auf deinem eigenen MatDo.";
+"Your tasks – on this iPhone, in MatCloud or on your own server." = "Deine Aufgaben – auf diesem iPhone, in MatCloud oder auf deinem eigenen Server.";
 "MatCloud" = "MatCloud";
 "MatDo" = "MatDo";
-"Your own MatDo – with teams, its quick add and its keywords." = "Dein eigenes MatDo – mit Teams, seiner Schnelleingabe und deinen Schlüsselwörtern.";
+"Your own server – with teams and shared projects." = "Dein eigener Server – mit Teams und gemeinsamen Projekten.";
 "Connect" = "Verbinden";
-"Address of the cloud" = "Adresse der Cloud";
-"Address of your MatDo" = "Adresse deines MatDo";
-"You allow this iPhone in the cloud in the browser. The app never sees your password." = "Du erlaubst dieses iPhone in der Cloud im Browser. Die App sieht dein Passwort nie.";
-"You allow this iPhone in MatDo in the browser. The app never sees your password." = "Du erlaubst dieses iPhone in MatDo im Browser. Die App sieht dein Passwort nie.";
+"Address of MatCloud" = "Adresse von MatCloud";
+"Address of the server" = "Adresse des Servers";
+"You sign in in the browser and allow this iPhone there. The app never sees your password." = "Du meldest dich im Browser an und erlaubst dort dieses iPhone. Die App sieht dein Passwort nie.";
 "Your code" = "Dein Code";
-"Sign in to the cloud, check that it shows this code and allow the iPhone. The app goes on by itself." = "Melde dich bei der Cloud an, prüfe, dass dort dieser Code steht, und erlaube das iPhone. Die App macht dann von selbst weiter.";
-"Open MatDo, check that it shows this code and allow the iPhone. The app goes on by itself." = "Öffne MatDo, prüfe, dass dort dieser Code steht, und erlaube das iPhone. Die App macht dann von selbst weiter.";
-"Open the cloud" = "Cloud öffnen";
-"Open MatDo" = "MatDo öffnen";
+"Sign in in the browser, check that it shows this code and allow the iPhone. The app goes on by itself." = "Melde dich im Browser an, prüfe, ob er diesen Code zeigt, und erlaube das iPhone. Die App macht dann von selbst weiter.";
+"Open the browser" = "Browser öffnen";
+"Change address" = "Adresse ändern";
 "MatDo on %@" = "MatDo auf %@";
 "The code expired. Please connect again." = "Der Code ist abgelaufen. Bitte verbinde neu.";
 "The sign-in was refused in the browser." = "Die Anmeldung wurde im Browser abgelehnt.";
-"There is no cloud at this address." = "Unter dieser Adresse ist keine Cloud.";
-"There is no MatDo at this address (or it is too old for the app)." = "Unter dieser Adresse ist kein MatDo (oder es ist zu alt für die App).";
-"This cloud does not know MatDo yet." = "Diese Cloud kennt MatDo noch nicht.";
+"That is not a valid address. Example: do.example.com" = "Das ist keine gültige Adresse. Beispiel: do.example.com";
+"The server named no valid page for the sign-in. Its public address must start with https://." = "Der Server nennt keine gültige Anmeldeseite. Seine öffentliche Adresse muss mit https:// beginnen.";
+"This MatCloud does not know MatDo yet. It needs an update." = "MatCloud kennt MatDo unter dieser Adresse noch nicht. Es braucht ein Update.";
 "This MatDo needs an update for the app." = "Dieses MatDo braucht ein Update für die App.";
-"Sign in again" = "Neu anmelden";
-"Sign in" = "Anmelden";
-"Later" = "Später";
-"The cloud no longer accepts this iPhone (it was removed from the devices of your account). Please sign in again." = "Die Cloud nimmt dieses iPhone nicht mehr an (es wurde aus den Geräten deines Kontos entfernt). Bitte melde es neu an.";
-"MatDo no longer accepts this iPhone (it was disconnected under Connected apps). Please sign in again." = "MatDo nimmt dieses iPhone nicht mehr an (es wurde unter „Verbundene Apps“ getrennt). Bitte melde es neu an.";
 
-/* Sync */
-"Offline – the list as it was last." = "Offline – die Liste, wie sie zuletzt war.";
-"Signed out – sign in again in the settings." = "Abgemeldet – melde dich in den Einstellungen neu an.";
+/* Synchronisierung */
+"Offline – as of %@" = "Offline – Stand %@";
+"Offline" = "Offline";
+"Not saved" = "Nicht gespeichert";
+"Signed out." = "Abgemeldet.";
+"Connect again" = "Neu verbinden";
 "Signed out" = "Abgemeldet";
 
 /* Einstellungen */
-"Lists" = "Listen";
-"Connect a MatDo" = "MatDo verbinden";
+"Connections" = "Verbindungen";
+"Connect server" = "Server verbinden";
 "Notifications" = "Mitteilungen";
 "Reminders at the time of a task" = "Erinnerungen zur Uhrzeit einer Aufgabe";
 "Number on the app icon" = "Zahl am App-Symbol";
 "Allow notifications in the settings of iOS" = "Mitteilungen in den Einstellungen von iOS erlauben";
-"A task with a time reminds you then, with “Mark done” and “Tomorrow”. The number counts what is due today and overdue." = "Eine Aufgabe mit Uhrzeit erinnert dich dann, mit „Erledigt“ und „Morgen“. Die Zahl zählt, was heute fällig und überfällig ist.";
 "This device" = "Dieses Gerät";
 "Name of this device" = "Name dieses Geräts";
 "Your other devices show it with what you changed here." = "Deine anderen Geräte zeigen ihn bei dem, was du hier geändert hast.";
 "Language" = "Sprache";
-"MatDo speaks German and English (for every other language of the iPhone). Change it in the settings of iOS." = "MatDo spricht Deutsch und Englisch (für jede andere Sprache des iPhones). Ändere sie in den Einstellungen von iOS.";
+"MatDo speaks German and English. The language is changed in the settings of iOS." = "MatDo spricht Deutsch und Englisch. Die Sprache änderst du in den Einstellungen von iOS.";
 "Version" = "Version";
 "Shown" = "Angezeigt";
-"Cloud" = "Cloud";
+"Address" = "Adresse";
 "Server" = "Server";
 "Account" = "Konto";
-"Sync" = "Abgleich";
-"Last sync" = "Zuletzt abgeglichen";
+"Sync" = "Synchronisierung";
+"Last sync" = "Zuletzt synchronisiert";
 "Changes waiting" = "Wartende Änderungen";
 "Tasks" = "Aufgaben";
-"Sync now" = "Jetzt abgleichen";
+"Sync now" = "Jetzt synchronisieren";
 "Show this list" = "Diese Liste zeigen";
-"This iPhone is under Settings › Connected apps in MatDo; “Disconnect” there signs it out." = "Dieses iPhone steht in MatDo unter Einstellungen › Verbundene Apps; „Trennen“ dort meldet es ab.";
-"Remove from this iPhone" = "Von diesem iPhone entfernen";
-"The tasks stay on the server; the iPhone forgets the list and its changes that did not go up yet." = "Die Aufgaben bleiben auf dem Server; das iPhone vergisst die Liste und ihre noch nicht gesendeten Änderungen.";
-"Remove “%@” from this iPhone?" = "„%@“ von diesem iPhone entfernen?";
+"Disconnect …" = "Trennen …";
+"The list stays on the server; this iPhone forgets it." = "Die Liste bleibt auf dem Server; dieses iPhone vergisst sie.";
+"Disconnect “%@”?" = "„%@“ trennen?";
+"Disconnect" = "Trennen";
+"On the server you sign it out under Settings › Connected apps." = "Auf dem Server meldest du es unter Einstellungen › Verbundene Apps ab.";
+"About" = "Über";
+"App" = "App";
+"Privacy" = "Datenschutz";
+"No advertising, no tracking, no analytics. Your tasks are on this iPhone, in MatCloud (run by the maker of MatDo) or on your own server, depending on what you connect." = "Keine Werbung, kein Tracking, keine Analyse. Deine Aufgaben liegen auf diesem iPhone, in MatCloud (betrieben vom Anbieter von MatDo) oder auf deinem eigenen Server, je nachdem, womit du dich verbindest.";
+"Privacy policy" = "Datenschutzerklärung";
+"Help and support" = "Hilfe und Support";
+"Imprint" = "Impressum";
 "Remove" = "Entfernen";
 "Mark done" = "Erledigt";
 
 /* Lists on this iPhone */
 "On this iPhone" = "Auf diesem iPhone";
 "My iPhone" = "Mein iPhone";
-"Start on this iPhone" = "Auf diesem iPhone loslegen";
+"Start on this iPhone" = "Auf diesem iPhone starten";
 "Add a list on this iPhone" = "Liste auf diesem iPhone hinzufügen";
 "New list on this iPhone" = "Neue Liste auf diesem iPhone";
 "Its tasks stay on this iPhone; no account needed." = "Ihre Aufgaben bleiben auf diesem iPhone; kein Konto nötig.";
@@ -251,13 +283,13 @@
 "The task has no text." = "Die Aufgabe hat keinen Text.";
 
 /* Siri, Shortcuts, Spotlight (App/Intents, App/Shortcuts.swift); the parameter summaries name their parameters ${name} */
-"Adds a task to a list of MatDo, read as the quick add reads it: dates, times, repetitions, #project, @label, p1–p4. What you choose here wins over the text." = "Fügt einer Liste von MatDo eine Aufgabe hinzu, gelesen wie in der Schnelleingabe: Daten, Uhrzeiten, Wiederholungen, #Projekt, @Label, p1–p4. Was du hier wählst, gilt vor dem Text.";
+"Adds a task to a list of MatDo, read as the quick add reads it: dates, times, repetitions, #project, @label, p1–p4. What you choose here wins over the text." = "Fügt einer Liste von MatDo eine Aufgabe hinzu, gelesen wie in der Schnelleingabe: Datum, Uhrzeit, Wiederholung, #Projekt, @Label, p1–p4. Was du hier wählst, gilt vor dem Text.";
 "Add ${text} to ${project} in list ${list}" = "Aufgabe ${text} zu ${project} in Liste ${list} hinzufügen";
 "Add ${text} to ${project}" = "Aufgabe ${text} zu ${project} hinzufügen";
 "Added “%@” to %@ in %@." = "„%1$@“ zu %2$@ in %3$@ hinzugefügt.";
 "Due" = "Fällig";
 "Repetition" = "Wiederholung";
-"In words, as in the quick add: “every Monday”, “jeden 1.”" = "In Worten, wie in der Schnelleingabe: „jeden Montag“, „jeden 1.“";
+"In words, as in the quick add: “every Monday”, “every 1st”" = "In Worten, wie in der Schnelleingabe: „jeden Montag“, „jeden 1.“";
 "Assign to" = "Zuweisen an";
 "Link" = "Link";
 "Priority 2" = "Priorität 2";
@@ -289,7 +321,7 @@
 "Checks a task off. A repeating task moves on to its next day." = "Hakt eine Aufgabe ab. Eine wiederkehrende Aufgabe rückt zu ihrem nächsten Tag weiter.";
 "Which task?" = "Welche Aufgabe?";
 "Complete ${task}" = "${task} erledigen";
-"“%@” is done – next on %@." = "„%1$@“ ist erledigt – das nächste Mal %2$@.";
+"“%@” is done. Next: %@." = "„%1$@“ ist erledigt. Nächster Termin: %2$@.";
 "Completed “%@”." = "„%@“ erledigt.";
 "Reschedule a task" = "Aufgabe verschieben";
 "Moves a task to today, tomorrow, next week or a date, or removes its date. Its time and repetition stay." = "Verschiebt eine Aufgabe auf heute, morgen, nächste Woche oder ein Datum oder entfernt ihr Datum. Uhrzeit und Wiederholung bleiben.";
@@ -298,7 +330,7 @@
 "Move ${task} to ${date}" = "${task} auf ${date} verschieben";
 "Move ${task} to ${target}" = "${task} auf ${target} verschieben";
 "Which day?" = "Welcher Tag?";
-"“%@” is due %@ now." = "„%1$@“ ist jetzt %2$@ fällig.";
+"New date for “%@”: %@." = "Neues Datum für „%1$@“: %2$@.";
 "“%@” has no date now." = "„%@“ hat jetzt kein Datum.";
 "Open project" = "Projekt öffnen";
 "Opens a project of MatDo." = "Öffnet ein Projekt von MatDo.";
@@ -310,36 +342,40 @@
 "This task is not in MatDo any more." = "Diese Aufgabe gibt es in MatDo nicht mehr.";
 "The project belongs to the list %@." = "Das Projekt gehört zur Liste %@.";
 "The section belongs to another project." = "Der Abschnitt gehört zu einem anderen Projekt.";
-"Only a task of a team project of a MatDo can be assigned." = "Zuweisen geht nur bei Aufgaben eines Teamprojekts auf einem MatDo-Server.";
+"Only tasks in a team project on a server can be assigned." = "Zuweisen geht nur bei Aufgaben eines Teamprojekts auf einem Server.";
 "MatDo cannot read “%@” as a repetition." = "MatDo kann „%@“ nicht als Wiederholung lesen.";
 "A newer MatDo made this task: it can only be changed there." = "Eine neuere MatDo-Version hat diese Aufgabe angelegt: Sie lässt sich nur dort ändern.";
 
 
 /* The sync with MatCloud of a list on this iPhone */
-"Sign in with MatCloud" = "Mit MatCloud anmelden";
-"A list on this iPhone needs no account; with the sync of MatCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams." = "Eine Liste auf diesem iPhone braucht kein Konto; mit dem Sync der MatCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.";
-"The list is kept on this iPhone (and in its backup) – with the sync also in MatCloud." = "Die Liste liegt auf diesem iPhone (und in seinem Backup) – mit dem Sync auch in der MatCloud.";
+"A list on this iPhone needs no account. Synced with MatCloud, it is the same as in MatDo on your computers (one list per account). A list on a server has its teams." = "Eine Liste auf diesem iPhone braucht kein Konto. Mit MatCloud synchronisiert, ist sie dieselbe wie in MatDo auf deinen Computern (eine Liste pro Konto). Eine Liste auf einem Server hat dessen Teams.";
+"The list is kept on this iPhone (and in its backup). With the sync switched on, it is in MatCloud too." = "Die Liste liegt auf diesem iPhone (und in seinem Backup). Mit eingeschalteter Synchronisierung liegt sie auch in MatCloud.";
 "Sync with MatCloud" = "Mit MatCloud synchronisieren";
-"The list is the cloud list of this account – the same as with ThixDo on your computers. Switched off, it stays on this iPhone as it is." = "Die Liste ist die Cloud-Liste dieses Kontos – dieselbe wie mit ThixDo auf deinen Computern. Ausgeschaltet bleibt sie so, wie sie ist, auf diesem iPhone.";
-"Sign in to MatCloud in the browser: the tasks of this list go up, those of your account come down. An account has one cloud list." = "Melde dich im Browser bei der MatCloud an: Die Aufgaben dieser Liste gehen hoch, die deines Kontos kommen herunter. Ein Konto hat eine Cloud-Liste.";
-"Deletes the list from this iPhone; in MatCloud it stays." = "Löscht die Liste von diesem iPhone; in der MatCloud bleibt sie.";
-"In MatCloud the list stays." = "In der MatCloud bleibt die Liste erhalten.";
-"Stop syncing with MatCloud?" = "Sync mit der MatCloud beenden?";
-"Stop syncing" = "Sync beenden";
-"The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in MatCloud." = "Die Liste bleibt so, wie sie ist, auf diesem iPhone; das iPhone wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der MatCloud.";
-"No account: your tasks stay on this iPhone. You can switch on the sync with MatCloud later." = "Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. Den Sync mit der MatCloud kannst du später einschalten.";
-"A list on this iPhone that syncs with MatCloud: the same tasks as with ThixDo on your computers." = "Eine Liste auf diesem iPhone, die mit der MatCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.";
-"Connect a MatDo server" = "MatDo-Server verbinden";
-"“%@” already syncs with this account – an account has one cloud list. Switch the sync off there first." = "„%@“ synchronisiert schon mit diesem Konto – ein Konto hat eine Cloud-Liste. Schalte dort zuerst den Sync aus.";
+"Connect MatCloud" = "MatCloud verbinden";
+"The same list as in MatDo on your computers. When you disconnect, it stays on this iPhone as it is." = "Dieselbe Liste wie in MatDo auf deinen Computern. Wenn du trennst, bleibt sie auf diesem iPhone, wie sie ist.";
+"Sign in to MatCloud in the browser: the tasks of this list and those of your account are merged. Each account has one list." = "Melde dich im Browser bei MatCloud an: Die Aufgaben dieser Liste und die deines Kontos werden zusammengeführt. Pro Konto gibt es eine Liste.";
+"Deletes the list from this iPhone; in MatCloud it stays." = "Löscht die Liste von diesem iPhone; in MatCloud bleibt sie.";
+"In MatCloud the list stays." = "In MatCloud bleibt die Liste erhalten.";
+"Disconnect MatCloud?" = "MatCloud trennen?";
+"The list stays on this iPhone as it is, and in MatCloud too. This iPhone is signed out of MatCloud." = "Die Liste bleibt auf diesem iPhone, wie sie ist, und auch in MatCloud. Das iPhone wird bei MatCloud abgemeldet.";
+"No account: your tasks stay on this iPhone. You can connect MatCloud later." = "Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. MatCloud kannst du später verbinden.";
+"A list on this iPhone, synced with MatCloud: the same tasks as in MatDo on your computers." = "Eine Liste auf diesem iPhone, mit MatCloud synchronisiert: dieselben Aufgaben wie in MatDo auf deinen Computern.";
+"“%@” already syncs with this account, and an account has one list in MatCloud. Disconnect MatCloud there first." = "„%@“ synchronisiert schon mit diesem Konto, und ein Konto hat eine Liste in MatCloud. Trenne MatCloud dort zuerst.";
+"This is the account of “%@”. Please sign in with the account of this list." = "Das war das Konto von „%@“. Bitte melde dich mit dem Konto dieser Liste an.";
+"Connect “%@” with “%@”?" = "„%1$@“ mit „%2$@“ verbinden?";
+"The list belongs to “%@”. Its tasks go into the account “%@”, and the tasks there come into the list." = "Die Liste gehört zu „%1$@“. Ihre Aufgaben kommen in das Konto „%2$@“, und die Aufgaben dort kommen in die Liste.";
+"Add the tasks of “%@”?" = "Aufgaben von „%@“ hinzufügen?";
+"The list belongs to “%@” and stays as it is." = "Die Liste gehört zu „%@“ und bleibt, wie sie ist.";
+"Add as a new list" = "Als neue Liste hinzufügen";
 
 /* Teams, Putzplan (MatDo-Server) */
 "Teams" = "Teams";
 "Collaboration" = "Zusammenarbeit";
 "Manage team %@" = "Team %@ verwalten";
-"No connection to MatDo – the teams need the network." = "Keine Verbindung zu MatDo – die Teams brauchen das Netz.";
-"Every member sees and changes the projects of a team; its tasks can be assigned to members." = "Jedes Mitglied sieht und ändert die Projekte eines Teams; seine Aufgaben lassen sich Mitgliedern zuweisen.";
+
+"Every member sees the projects of a team and changes their tasks. Only the owners change the projects themselves." = "Alle Mitglieder sehen die Projekte eines Teams und ändern ihre Aufgaben. Die Projekte selbst ändern nur die Eigentümer.";
 "No teams yet" = "Noch keine Teams";
-"A team shares projects with people who have an account on this MatDo." = "Ein Team teilt Projekte mit Menschen, die ein Konto auf diesem MatDo haben.";
+"A team shares projects with people who have an account on this server." = "Ein Team teilt Projekte mit Menschen, die ein Konto auf diesem Server haben.";
 "New team" = "Neues Team";
 "Edit team" = "Team bearbeiten";
 "Owner · members: %lld · projects: %lld" = "Eigentümer · Mitglieder: %lld · Projekte: %lld";
@@ -349,42 +385,40 @@
 "Remove from the team" = "Aus dem Team entfernen";
 "Add member" = "Mitglied hinzufügen";
 "Members" = "Mitglieder";
-"People are added by the address of their account on this MatDo." = "Menschen kommen über die Adresse ihres Kontos auf diesem MatDo dazu.";
+"Members are added by the e-mail address of their account on this server." = "Mitglieder kommen über die E-Mail-Adresse ihres Kontos auf diesem Server dazu.";
 "New team project" = "Neues Teamprojekt";
 "Cleaning plan" = "Putzplan";
 "Repeating tasks that go round the members in turn, week by week." = "Wiederkehrende Aufgaben, die Woche für Woche reihum gehen.";
 "Leave the team" = "Team verlassen";
 "Delete team" = "Team löschen";
 "Deleting the team keeps its projects: they become your own." = "Wer das Team löscht, behält seine Projekte als eigene.";
-"Address of the account" = "Adresse des Kontos";
-"The person needs an account on this MatDo with exactly this address." = "Die Person braucht ein Konto auf diesem MatDo mit genau dieser Adresse.";
+"E-mail address" = "E-Mail-Adresse";
+"The person needs an account on this server with exactly this e-mail address." = "Die Person braucht auf diesem Server ein Konto mit genau dieser E-Mail-Adresse.";
 "Remove “%@” from the team?" = "„%@“ aus dem Team entfernen?";
-"Tasks assigned to them lose the assignee." = "Aufgaben, die ihr zugewiesen sind, verlieren die Zuweisung.";
+"Tasks assigned to them lose the assignee." = "Aufgaben dieser Person sind danach niemandem mehr zugewiesen.";
 "Leave “%@”?" = "„%@“ verlassen?";
 "You no longer see its projects." = "Du siehst seine Projekte dann nicht mehr.";
 "Its projects become your own projects; the other members no longer see them." = "Seine Projekte werden deine eigenen; die anderen Mitglieder sehen sie nicht mehr.";
 "(you)" = "(du)";
 "Owner" = "Eigentümer";
 "Member" = "Mitglied";
-"Week before" = "Woche davor";
-"Week after" = "Woche danach";
 "This week" = "Diese Woche";
 "Nothing this week" = "Diese Woche nichts";
 "%@ (you)" = "%@ (du)";
 "No one yet" = "Noch niemand";
 "No cleaning plan yet" = "Noch kein Putzplan";
-"Give a repeating task of a team project the people who take turns – on the page of the task, under “Takes turns”." = "Gib einer wiederkehrenden Aufgabe eines Teamprojekts die Menschen, die sich abwechseln – auf der Seite der Aufgabe unter „Reihum“.";
+"Open a repeating task of a team project and choose under “Takes turns” who takes part." = "Öffne eine wiederkehrende Aufgabe eines Teamprojekts und wähle unter „Reihum“, wer sich abwechselt.";
 "done by %@" = "erledigt von %@";
 "In turn" = "Reihum";
 "Takes turns" = "Reihum";
 "Each check-off hands the task to the next person; after the last one it starts again." = "Jedes Abhaken gibt die Aufgabe an die nächste Person weiter; nach der letzten beginnt es von vorn.";
 
 /* Projekte, Labels, Archiv */
-"Favourites" = "Favoriten";
+"Favorites" = "Favoriten";
 "My projects" = "Meine Projekte";
 "Archive (%lld)" = "Archiv (%lld)";
-"Remove from favourites" = "Aus den Favoriten entfernen";
-"Add to favourites" = "Zu den Favoriten";
+"Remove from favorites" = "Aus den Favoriten entfernen";
+"Add to favorites" = "Zu den Favoriten";
 "Restore from the archive" = "Aus dem Archiv holen";
 "Archive" = "Archivieren";
 "Archived" = "Archiviert";
@@ -392,12 +426,31 @@
 "Personal – only me" = "Persönlich – nur ich";
 "Team %@" = "Team %@";
 "Shared with" = "Geteilt mit";
-"Every member of the team sees and changes a team project; its tasks can be assigned to them." = "Jedes Mitglied des Teams sieht und ändert ein Teamprojekt; seine Aufgaben lassen sich ihnen zuweisen.";
+"Every member of the team sees the project and changes its tasks and sections. Only the owners change the project itself." = "Alle Mitglieder des Teams sehen das Projekt und ändern seine Aufgaben und Abschnitte. Das Projekt selbst ändern nur die Eigentümer.";
 "Colour" = "Farbe";
+"Red" = "Rot";
+"Orange" = "Orange";
+"Yellow" = "Gelb";
+"Light green" = "Hellgrün";
+"Green" = "Grün";
+"Teal" = "Petrol";
+"Sky blue" = "Himmelblau";
+"Blue" = "Blau";
+"Violet" = "Violett";
+"Purple" = "Lila";
+"Pink" = "Pink";
+"Berry" = "Beere";
+"Salmon" = "Lachs";
+"Grey" = "Grau";
+"Taupe" = "Taupe";
 "Move the project?" = "Projekt verschieben?";
 "Move" = "Verschieben";
 "Its tasks lose their assignees and the people who take turns." = "Seine Aufgaben verlieren ihre Zuweisungen und die Menschen, die sich abwechseln.";
 "You have a label of this name already." = "Ein Label mit diesem Namen hast du schon.";
+"There is a project called “%@” already." = "Ein Projekt „%@“ gibt es schon.";
+"There is a project called “%@” in the archive already." = "Ein Projekt „%@“ gibt es schon im Archiv.";
+"There is a section called “%@” in this project already." = "Einen Abschnitt „%@“ gibt es in diesem Projekt schon.";
+"Choose another name" = "Anderen Namen wählen";
 "A label is one word: @%@" = "Ein Label ist ein Wort: @%@";
 "Reorder tasks" = "Aufgaben sortieren";
 "Reorder sections" = "Abschnitte sortieren";
@@ -415,19 +468,21 @@
 
 /* Schlüsselwörter */
 "Keywords" = "Schlüsselwörter";
-"Words the quick add reads, as “Projekt EIMER” – those of the list shown." = "Wörter, die die Schnelleingabe liest, etwa „Projekt EIMER“ – die der gezeigten Liste.";
-"“Projekt EIMER” = #EIMER" = "„Projekt EIMER“ = #EIMER";
-"“Label Einkauf” = @Einkauf" = "„Label Einkauf“ = @Einkauf";
-"“Priorität 1” or “Priorität hoch” = p1" = "„Priorität 1“ oder „Priorität hoch“ = p1";
-"“Abschnitt Planung” = /Planung" = "„Abschnitt Planung“ = /Planung";
-"“Frist Freitag” = {Freitag}" = "„Frist Freitag“ = {Freitag}";
+"Words the quick add reads, as “Project GARDEN” – those of the list shown." = "Wörter, die die Schnelleingabe liest, etwa „Projekt EIMER“ – die der gezeigten Liste.";
+"“Project GARDEN” = #GARDEN" = "„Projekt EIMER“ = #EIMER";
+"“Label shopping” = @shopping" = "„Label Einkauf“ = @Einkauf";
+"“Priority 1” or “Priority high” = p1" = "„Priorität 1“ oder „Priorität hoch“ = p1";
+"“Abschnitt planning” = /planning" = "„Abschnitt Planung“ = /Planung";
+"“Deadline Friday” = {Friday}" = "„Frist Freitag“ = {Freitag}";
 "“Beschreibung …” – the rest is the description" = "„Beschreibung …“ – der Rest ist die Beschreibung";
-"Try it, e.g. Projekt Haus Fenster putzen morgen" = "Ausprobieren, z. B. Projekt Haus Fenster putzen morgen";
+"E.g. Project Home clean the windows" = "z. B. Projekt Haus Fenster putzen";
 "Try it" = "Ausprobieren";
 "New word" = "Neues Wort";
+"Delete the keyword “%@”?" = "Schlüsselwort „%@“ löschen?";
 "Change them in MatDo" = "In MatDo ändern";
 "MatDo keeps the keywords of your account: change them in its web under Settings › Keywords." = "MatDo hält die Schlüsselwörter deines Kontos: Ändere sie im Web unter Einstellungen › Schlüsselwörter.";
 "Nothing recognised" = "Nichts erkannt";
+"“%@”" = "„%@“";
 
 /* Benachrichtigungen */
 "Remind" = "Erinnern";
@@ -436,7 +491,7 @@
 "%lld minutes before" = "%lld Minuten vorher";
 "Daily overview" = "Tagesübersicht";
 "Time of the overview" = "Uhrzeit der Übersicht";
-"A task with a time reminds you then, with “Mark done” and “Tomorrow”; the overview says each morning what is due. The number counts what is due today and overdue." = "Eine Aufgabe mit Uhrzeit erinnert dich dann, mit „Erledigt“ und „Morgen“; die Übersicht sagt jeden Morgen, was ansteht. Die Zahl zählt, was heute fällig und überfällig ist.";
+"A task with a time reminds you then, with “Mark done” and “Tomorrow”; the overview says every day what is due. The number counts what is due today and overdue." = "Eine Aufgabe mit Uhrzeit erinnert dich dann, mit „Erledigt“ und „Morgen“; die Übersicht sagt jeden Tag, was ansteht. Die Zahl zählt, was heute fällig und überfällig ist.";
 "Today in MatDo" = "Heute in MatDo";
 
 /* Kopf der Einstellungen */
@@ -478,9 +533,22 @@
 "Adds a task on this day" = "Legt eine Aufgabe an diesem Tag an";
 "Nothing due" = "Nichts fällig";
 "Add a task on %@" = "Aufgabe am %@ hinzufügen";
-"Add a task without a date" = "Aufgabe ohne Datum hinzufügen";
-"Every task has a date." = "Jede Aufgabe hat ein Datum.";
+
+"No tasks without a date." = "Keine Aufgaben ohne Datum.";
 "Repeats" = "Wiederholung";
 
 /* the iPad: the sidebar */
 "All projects" = "Alle Projekte";
+"The server cannot be reached." = "Der Server ist nicht erreichbar.";
+"An encrypted connection to this server is not possible at this address. If it is in your own network, enter its IP address." = "Zu diesem Server ist unter dieser Adresse keine verschlüsselte Verbindung möglich. Steht er in deinem eigenen Netz, gib seine IP-Adresse ein.";
+"Without https the app connects only in your own network, and there best by the IP address of the server, for example 192.168.1.20. Otherwise the address must start with https://." = "Ohne https verbindet die App nur in deinem eigenen Netz und dort am besten über die IP-Adresse des Servers, zum Beispiel 192.168.1.20. Sonst muss die Adresse mit https:// beginnen.";
+"The certificate of this server is not valid. Ask whoever runs the server." = "Das Zertifikat dieses Servers ist nicht gültig. Frage die Person, die den Server betreibt.";
+"The server did not answer as MatDo does. Please try again later." = "Der Server hat nicht wie MatDo geantwortet. Bitte versuche es später noch einmal.";
+"The server has a problem right now. Please try again later." = "Der Server hat gerade ein Problem. Bitte versuche es später noch einmal.";
+"This is too large for the server or a proxy in front of it." = "Das ist zu groß für den Server oder einen Proxy davor.";
+"The server no longer accepts this iPhone. Connect it again." = "Der Server nimmt dieses iPhone nicht mehr an. Verbinde es neu.";
+"The server cannot be reached. Check the address, the network and whether MatDo may use the local network: Settings › Privacy & Security › Local Network." = "Der Server ist nicht erreichbar. Prüfe die Adresse, das Netz und ob MatDo das lokale Netzwerk benutzen darf: Einstellungen › Datenschutz & Sicherheit › Lokales Netzwerk.";
+"The server cannot be reached. Check the address and the network." = "Der Server ist nicht erreichbar. Prüfe die Adresse und das Netz.";
+"An encrypted connection to this server is not possible at this address. In your own network you can connect without encryption. Others in this network could then read along." = "Zu diesem Server ist unter dieser Adresse keine verschlüsselte Verbindung möglich. In deinem eigenen Netz kannst du ohne Verschlüsselung verbinden. Andere in diesem Netz könnten dann mitlesen.";
+"There is no %@ at this address, or the server needs an update." = "Unter dieser Adresse gibt es kein %@, oder der Server braucht ein Update.";
+"Connect without encryption" = "Ohne Verschlüsselung verbinden";

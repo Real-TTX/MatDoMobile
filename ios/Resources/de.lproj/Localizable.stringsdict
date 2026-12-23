@@ -2,6 +2,22 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>Too long by %lld characters.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Zeichen zu lang.</string>
+			<key>other</key>
+			<string>%lld Zeichen zu lang.</string>
+		</dict>
+	</dict>
 	<key>%lld tasks</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -34,10 +50,10 @@
 			<string>mit %lld Unteraufgaben</string>
 		</dict>
 	</dict>
-	<key>Offline – %lld changes wait on this iPhone.</key>
+	<key>Offline – %lld changes waiting.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>Offline – %#@count@</string>
+		<string>%#@count@</string>
 		<key>count</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -45,30 +61,72 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld Änderung wartet auf diesem iPhone.</string>
+			<string>Offline – %lld Änderung wartet.</string>
 			<key>other</key>
-			<string>%lld Änderungen warten auf diesem iPhone.</string>
+			<string>Offline – %lld Änderungen warten.</string>
+		</dict>
+	</dict>
+	<key>%lld changes have not reached the server and would be lost.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Änderung ist noch nicht auf dem Server und geht verloren.</string>
+			<key>other</key>
+			<string>%lld Änderungen sind noch nicht auf dem Server und gehen verloren.</string>
+		</dict>
+	</dict>
+	<key>%lld changes have not reached MatCloud and would be lost.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Änderung ist noch nicht in MatCloud und geht verloren.</string>
+			<key>other</key>
+			<string>%lld Änderungen sind noch nicht in MatCloud und gehen verloren.</string>
 		</dict>
 	</dict>
 	<!-- device: begin -->
-	<key>A list on this iPhone needs no account; with the sync of MatCloud it is the same as with ThixDo on your computers (one list per account). A MatDo list is the one of your server, with its teams.</key>
+	<key>A change could not be saved and stays only on this iPhone for now.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Eine Liste auf diesem iPhone braucht kein Konto; mit dem Sync der MatCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.</string>
+			<string>Eine Änderung konnte nicht gespeichert werden und bleibt vorerst nur auf diesem iPhone.</string>
 			<key>ipad</key>
-			<string>Eine Liste auf diesem iPad braucht kein Konto; mit dem Sync der MatCloud ist sie dieselbe wie mit ThixDo auf deinen Computern (eine Liste pro Konto). Eine MatDo-Liste ist die deines Servers, mit seinen Teams.</string>
+			<string>Eine Änderung konnte nicht gespeichert werden und bleibt vorerst nur auf diesem iPad.</string>
 		</dict>
 	</dict>
-	<key>A list on this iPhone that syncs with MatCloud: the same tasks as with ThixDo on your computers.</key>
+	<key>A list on this iPhone needs no account. Synced with MatCloud, it is the same as in MatDo on your computers (one list per account). A list on a server has its teams.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Eine Liste auf diesem iPhone, die mit der MatCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.</string>
+			<string>Eine Liste auf diesem iPhone braucht kein Konto. Mit MatCloud synchronisiert, ist sie dieselbe wie in MatDo auf deinen Computern (eine Liste pro Konto). Eine Liste auf einem Server hat dessen Teams.</string>
 			<key>ipad</key>
-			<string>Eine Liste auf diesem iPad, die mit der MatCloud synchronisiert: dieselben Aufgaben wie mit ThixDo auf deinen Computern.</string>
+			<string>Eine Liste auf diesem iPad braucht kein Konto. Mit MatCloud synchronisiert, ist sie dieselbe wie in MatDo auf deinen Computern (eine Liste pro Konto). Eine Liste auf einem Server hat dessen Teams.</string>
+		</dict>
+	</dict>
+	<key>A list on this iPhone, synced with MatCloud: the same tasks as in MatDo on your computers.</key>
+	<dict>
+		<key>NSStringDeviceSpecificRuleType</key>
+		<dict>
+			<key>iphone</key>
+			<string>Eine Liste auf diesem iPhone, mit MatCloud synchronisiert: dieselben Aufgaben wie in MatDo auf deinen Computern.</string>
+			<key>ipad</key>
+			<string>Eine Liste auf diesem iPad, mit MatCloud synchronisiert: dieselben Aufgaben wie in MatDo auf deinen Computern.</string>
 		</dict>
 	</dict>
 	<key>Add a list on this iPhone</key>
@@ -96,9 +154,9 @@
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Löscht die Liste von diesem iPhone; in der MatCloud bleibt sie.</string>
+			<string>Löscht die Liste von diesem iPhone; in MatCloud bleibt sie.</string>
 			<key>ipad</key>
-			<string>Löscht die Liste von diesem iPad; in der MatCloud bleibt sie.</string>
+			<string>Löscht die Liste von diesem iPad; in MatCloud bleibt sie.</string>
 		</dict>
 	</dict>
 	<key>Its tasks stay on this iPhone; no account needed.</key>
@@ -109,26 +167,6 @@
 			<string>Ihre Aufgaben bleiben auf diesem iPhone; kein Konto nötig.</string>
 			<key>ipad</key>
 			<string>Ihre Aufgaben bleiben auf diesem iPad; kein Konto nötig.</string>
-		</dict>
-	</dict>
-	<key>MatDo no longer accepts this iPhone (it was disconnected under Connected apps). Please sign in again.</key>
-	<dict>
-		<key>NSStringDeviceSpecificRuleType</key>
-		<dict>
-			<key>iphone</key>
-			<string>MatDo nimmt dieses iPhone nicht mehr an (es wurde unter „Verbundene Apps“ getrennt). Bitte melde es neu an.</string>
-			<key>ipad</key>
-			<string>MatDo nimmt dieses iPad nicht mehr an (es wurde unter „Verbundene Apps“ getrennt). Bitte melde es neu an.</string>
-		</dict>
-	</dict>
-	<key>MatDo speaks German and English (for every other language of the iPhone). Change it in the settings of iOS.</key>
-	<dict>
-		<key>NSStringDeviceSpecificRuleType</key>
-		<dict>
-			<key>iphone</key>
-			<string>MatDo spricht Deutsch und Englisch (für jede andere Sprache des iPhones). Ändere sie in den Einstellungen von iOS.</string>
-			<key>ipad</key>
-			<string>MatDo spricht Deutsch und Englisch (für jede andere Sprache des iPads). Ändere sie in den Einstellungen von iOS.</string>
 		</dict>
 	</dict>
 	<key>My iPhone</key>
@@ -151,14 +189,44 @@
 			<string>Neue Liste auf diesem iPad</string>
 		</dict>
 	</dict>
-	<key>No account: your tasks stay on this iPhone. You can switch on the sync with MatCloud later.</key>
+	<key>No account: your tasks stay on this iPhone. You can connect MatCloud later.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. Den Sync mit der MatCloud kannst du später einschalten.</string>
+			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPhone. MatCloud kannst du später verbinden.</string>
 			<key>ipad</key>
-			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPad. Den Sync mit der MatCloud kannst du später einschalten.</string>
+			<string>Ohne Konto: Deine Aufgaben bleiben auf diesem iPad. MatCloud kannst du später verbinden.</string>
+		</dict>
+	</dict>
+	<key>No advertising, no tracking, no analytics. Your tasks are on this iPhone, in MatCloud (run by the maker of MatDo) or on your own server, depending on what you connect.</key>
+	<dict>
+		<key>NSStringDeviceSpecificRuleType</key>
+		<dict>
+			<key>iphone</key>
+			<string>Keine Werbung, kein Tracking, keine Analyse. Deine Aufgaben liegen auf diesem iPhone, in MatCloud (betrieben vom Anbieter von MatDo) oder auf deinem eigenen Server, je nachdem, womit du dich verbindest.</string>
+			<key>ipad</key>
+			<string>Keine Werbung, kein Tracking, keine Analyse. Deine Aufgaben liegen auf diesem iPad, in MatCloud (betrieben vom Anbieter von MatDo) oder auf deinem eigenen Server, je nachdem, womit du dich verbindest.</string>
+		</dict>
+	</dict>
+	<key>Not saved: the list could not be written on this iPhone. Please leave the app open.</key>
+	<dict>
+		<key>NSStringDeviceSpecificRuleType</key>
+		<dict>
+			<key>iphone</key>
+			<string>Nicht gespeichert: Die Liste konnte auf diesem iPhone nicht abgelegt werden. Bitte lass die App offen.</string>
+			<key>ipad</key>
+			<string>Nicht gespeichert: Die Liste konnte auf diesem iPad nicht abgelegt werden. Bitte lass die App offen.</string>
+		</dict>
+	</dict>
+	<key>Not saved: there is no space left on this iPhone. Please free some.</key>
+	<dict>
+		<key>NSStringDeviceSpecificRuleType</key>
+		<dict>
+			<key>iphone</key>
+			<string>Nicht gespeichert: Auf diesem iPhone ist kein Platz mehr. Bitte gib Speicher frei.</string>
+			<key>ipad</key>
+			<string>Nicht gespeichert: Auf diesem iPad ist kein Platz mehr. Bitte gib Speicher frei.</string>
 		</dict>
 	</dict>
 	<key>On this iPhone</key>
@@ -171,44 +239,14 @@
 			<string>Auf diesem iPad</string>
 		</dict>
 	</dict>
-	<key>Open MatDo, check that it shows this code and allow the iPhone. The app goes on by itself.</key>
+	<key>Sign in in the browser, check that it shows this code and allow the iPhone. The app goes on by itself.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Öffne MatDo, prüfe, dass dort dieser Code steht, und erlaube das iPhone. Die App macht dann von selbst weiter.</string>
+			<string>Melde dich im Browser an, prüfe, ob er diesen Code zeigt, und erlaube das iPhone. Die App macht dann von selbst weiter.</string>
 			<key>ipad</key>
-			<string>Öffne MatDo, prüfe, dass dort dieser Code steht, und erlaube das iPad. Die App macht dann von selbst weiter.</string>
-		</dict>
-	</dict>
-	<key>Remove from this iPhone</key>
-	<dict>
-		<key>NSStringDeviceSpecificRuleType</key>
-		<dict>
-			<key>iphone</key>
-			<string>Von diesem iPhone entfernen</string>
-			<key>ipad</key>
-			<string>Von diesem iPad entfernen</string>
-		</dict>
-	</dict>
-	<key>Remove “%@” from this iPhone?</key>
-	<dict>
-		<key>NSStringDeviceSpecificRuleType</key>
-		<dict>
-			<key>iphone</key>
-			<string>„%@“ von diesem iPhone entfernen?</string>
-			<key>ipad</key>
-			<string>„%@“ von diesem iPad entfernen?</string>
-		</dict>
-	</dict>
-	<key>Sign in to the cloud, check that it shows this code and allow the iPhone. The app goes on by itself.</key>
-	<dict>
-		<key>NSStringDeviceSpecificRuleType</key>
-		<dict>
-			<key>iphone</key>
-			<string>Melde dich bei der Cloud an, prüfe, dass dort dieser Code steht, und erlaube das iPhone. Die App macht dann von selbst weiter.</string>
-			<key>ipad</key>
-			<string>Melde dich bei der Cloud an, prüfe, dass dort dieser Code steht, und erlaube das iPad. Die App macht dann von selbst weiter.</string>
+			<string>Melde dich im Browser an, prüfe, ob er diesen Code zeigt, und erlaube das iPad. Die App macht dann von selbst weiter.</string>
 		</dict>
 	</dict>
 	<key>Start on this iPhone</key>
@@ -216,69 +254,59 @@
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Auf diesem iPhone loslegen</string>
+			<string>Auf diesem iPhone starten</string>
 			<key>ipad</key>
-			<string>Auf diesem iPad loslegen</string>
+			<string>Auf diesem iPad starten</string>
 		</dict>
 	</dict>
-	<key>The cloud no longer accepts this iPhone (it was removed from the devices of your account). Please sign in again.</key>
+	<key>The list is kept on this iPhone (and in its backup). With the sync switched on, it is in MatCloud too.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Die Cloud nimmt dieses iPhone nicht mehr an (es wurde aus den Geräten deines Kontos entfernt). Bitte melde es neu an.</string>
+			<string>Die Liste liegt auf diesem iPhone (und in seinem Backup). Mit eingeschalteter Synchronisierung liegt sie auch in MatCloud.</string>
 			<key>ipad</key>
-			<string>Die Cloud nimmt dieses iPad nicht mehr an (es wurde aus den Geräten deines Kontos entfernt). Bitte melde es neu an.</string>
+			<string>Die Liste liegt auf diesem iPad (und in seinem Backup). Mit eingeschalteter Synchronisierung liegt sie auch in MatCloud.</string>
 		</dict>
 	</dict>
-	<key>The list is kept on this iPhone (and in its backup) – with the sync also in MatCloud.</key>
+	<key>The list stays on the server; this iPhone forgets it.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Die Liste liegt auf diesem iPhone (und in seinem Backup) – mit dem Sync auch in der MatCloud.</string>
+			<string>Die Liste bleibt auf dem Server; dieses iPhone vergisst sie.</string>
 			<key>ipad</key>
-			<string>Die Liste liegt auf diesem iPad (und in seinem Backup) – mit dem Sync auch in der MatCloud.</string>
+			<string>Die Liste bleibt auf dem Server; dieses iPad vergisst sie.</string>
 		</dict>
 	</dict>
-	<key>The list is the cloud list of this account – the same as with ThixDo on your computers. Switched off, it stays on this iPhone as it is.</key>
+	<key>The list stays on this iPhone as it is, and in MatCloud too. This iPhone is signed out of MatCloud.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Die Liste ist die Cloud-Liste dieses Kontos – dieselbe wie mit ThixDo auf deinen Computern. Ausgeschaltet bleibt sie so, wie sie ist, auf diesem iPhone.</string>
+			<string>Die Liste bleibt auf diesem iPhone, wie sie ist, und auch in MatCloud. Das iPhone wird bei MatCloud abgemeldet.</string>
 			<key>ipad</key>
-			<string>Die Liste ist die Cloud-Liste dieses Kontos – dieselbe wie mit ThixDo auf deinen Computern. Ausgeschaltet bleibt sie so, wie sie ist, auf diesem iPad.</string>
+			<string>Die Liste bleibt auf diesem iPad, wie sie ist, und auch in MatCloud. Das iPad wird bei MatCloud abgemeldet.</string>
 		</dict>
 	</dict>
-	<key>The list stays on this iPhone as it is; this iPhone is signed out of the cloud. The cloud list stays in MatCloud.</key>
+	<key>The same list as in MatDo on your computers. When you disconnect, it stays on this iPhone as it is.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Die Liste bleibt so, wie sie ist, auf diesem iPhone; das iPhone wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der MatCloud.</string>
+			<string>Dieselbe Liste wie in MatDo auf deinen Computern. Wenn du trennst, bleibt sie auf diesem iPhone, wie sie ist.</string>
 			<key>ipad</key>
-			<string>Die Liste bleibt so, wie sie ist, auf diesem iPad; das iPad wird von der Cloud abgemeldet. Die Cloud-Liste bleibt in der MatCloud.</string>
+			<string>Dieselbe Liste wie in MatDo auf deinen Computern. Wenn du trennst, bleibt sie auf diesem iPad, wie sie ist.</string>
 		</dict>
 	</dict>
-	<key>The tasks stay on the server; the iPhone forgets the list and its changes that did not go up yet.</key>
+	<key>The server no longer accepts this iPhone. Connect it again.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Die Aufgaben bleiben auf dem Server; das iPhone vergisst die Liste und ihre noch nicht gesendeten Änderungen.</string>
+			<string>Der Server nimmt dieses iPhone nicht mehr an. Verbinde es neu.</string>
 			<key>ipad</key>
-			<string>Die Aufgaben bleiben auf dem Server; das iPad vergisst die Liste und ihre noch nicht gesendeten Änderungen.</string>
-		</dict>
-	</dict>
-	<key>This iPhone is under Settings › Connected apps in MatDo; “Disconnect” there signs it out.</key>
-	<dict>
-		<key>NSStringDeviceSpecificRuleType</key>
-		<dict>
-			<key>iphone</key>
-			<string>Dieses iPhone steht in MatDo unter Einstellungen › Verbundene Apps; „Trennen“ dort meldet es ab.</string>
-			<key>ipad</key>
-			<string>Dieses iPad steht in MatDo unter Einstellungen › Verbundene Apps; „Trennen“ dort meldet es ab.</string>
+			<string>Der Server nimmt dieses iPad nicht mehr an. Verbinde es neu.</string>
 		</dict>
 	</dict>
 	<key>This list is not on this iPhone any more.</key>
@@ -291,34 +319,44 @@
 			<string>Diese Liste ist nicht mehr auf diesem iPad.</string>
 		</dict>
 	</dict>
-	<key>You allow this iPhone in MatDo in the browser. The app never sees your password.</key>
+	<key>You sign in in the browser and allow this iPhone there. The app never sees your password.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Du erlaubst dieses iPhone in MatDo im Browser. Die App sieht dein Passwort nie.</string>
+			<string>Du meldest dich im Browser an und erlaubst dort dieses iPhone. Die App sieht dein Passwort nie.</string>
 			<key>ipad</key>
-			<string>Du erlaubst dieses iPad in MatDo im Browser. Die App sieht dein Passwort nie.</string>
+			<string>Du meldest dich im Browser an und erlaubst dort dieses iPad. Die App sieht dein Passwort nie.</string>
 		</dict>
 	</dict>
-	<key>You allow this iPhone in the cloud in the browser. The app never sees your password.</key>
+	<key>Your tasks – on this iPhone, in MatCloud or on your own server.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Du erlaubst dieses iPhone in der Cloud im Browser. Die App sieht dein Passwort nie.</string>
+			<string>Deine Aufgaben – auf diesem iPhone, in MatCloud oder auf deinem eigenen Server.</string>
 			<key>ipad</key>
-			<string>Du erlaubst dieses iPad in der Cloud im Browser. Die App sieht dein Passwort nie.</string>
+			<string>Deine Aufgaben – auf diesem iPad, in MatCloud oder auf deinem eigenen Server.</string>
 		</dict>
 	</dict>
-	<key>Your tasks – on this iPhone, in MatCloud or on your own MatDo.</key>
+	<key>“%@” could not be saved and stays only on this iPhone for now.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>
 		<dict>
 			<key>iphone</key>
-			<string>Deine Aufgaben – auf diesem iPhone, in der MatCloud oder auf deinem eigenen MatDo.</string>
+			<string>„%@“ konnte nicht gespeichert werden und bleibt vorerst nur auf diesem iPhone.</string>
 			<key>ipad</key>
-			<string>Deine Aufgaben – auf diesem iPad, in der MatCloud oder auf deinem eigenen MatDo.</string>
+			<string>„%@“ konnte nicht gespeichert werden und bleibt vorerst nur auf diesem iPad.</string>
+		</dict>
+	</dict>
+	<key>“%@” is too long for MatCloud and stays only on this iPhone. Shorten the description or the comments.</key>
+	<dict>
+		<key>NSStringDeviceSpecificRuleType</key>
+		<dict>
+			<key>iphone</key>
+			<string>„%@“ ist zu lang für MatCloud und bleibt nur auf diesem iPhone. Kürze die Beschreibung oder die Kommentare.</string>
+			<key>ipad</key>
+			<string>„%@“ ist zu lang für MatCloud und bleibt nur auf diesem iPad. Kürze die Beschreibung oder die Kommentare.</string>
 		</dict>
 	</dict>
 	<!-- device: end -->

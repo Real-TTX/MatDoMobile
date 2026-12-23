@@ -1,6 +1,16 @@
 import MatKit
 import SwiftUI
 
+extension ListStore {
+    /// What an empty page says: how the first task is made as long as there is none at all, else what belongs on the page.
+    func emptyText(_ page: String?) -> String? {
+        data.tasks.isEmpty ? String(localized: "Add your first task – the quick add reads dates, #projects, @labels and p1–p4.") : page
+    }
+
+    /// The list of a server that was never read here: what is in it is not known, so no page may say that it is empty.
+    var isUnread: Bool { !isUnsynced && lastSync == nil && data.tasks.isEmpty && state != .ok && state != .idle }
+}
+
 /// A list of tasks with what every list has: the state of the sync above it, pull to refresh, the "+" with the defaults of the page, and the empty
 /// state that offers the first task (MatDesign LIST-11).
 struct TaskListPage<Content: View>: View {
@@ -9,49 +19,35 @@ struct TaskListPage<Content: View>: View {
     let defaults: QuickDefaults
     let isEmpty: Bool
     var emptyTitle = String(localized: "Nothing to do")
-    var emptyText = String(localized: "Add your first task – the quick add reads dates, #projects, @labels and p1–p4.")
+    var emptyText: String?
+    /// The empty page offers a task: not a filter, which a new task would not be in.
+    var offersTask = true
     /// The view of the page (the button "Ansicht" beside the settings) and its default; nil = no such button.
     var view: Binding<ViewOptions>?
     var standardView = ViewOptions(sort: .manual)
     /// A project's layout in the same menu (nil on the other pages).
     var layout: Binding<ProjectLayout>?
     @ViewBuilder let content: () -> Content
+    @WideLayout private var wide
     @Environment(\.quickAdd) private var quickAdd
 
     var body: some View {
         List {
-            if store.state != .ok && store.state != .idle || store.isSyncing && store.lastSync == nil {
-                Section {
-                    if store.isSyncing && store.lastSync == nil {
-                        HStack {
-                            ProgressView()
-                            Text("Loading the list …")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    SyncBanner(store: store)
-                }
-            }
+            StatusSections(store: store)
 
             content()
         }
         .listStyle(.insetGrouped)
+        .matGroupedBackground()
+        // the last row can be scrolled above the round "+"
+        .contentMargins(.bottom, AddButton.room, for: .scrollContent)
         .modifier(ListDropZone(store: store))
         .overlay {
-            if isEmpty && !(store.isSyncing && store.lastSync == nil) {
-                ContentUnavailableView {
-                    Label(emptyTitle, systemImage: "checkmark.circle")
-                } description: {
-                    Text(emptyText)
-                } actions: {
-                    Button {
-                        quickAdd(defaults)
-                    } label: {
-                        Text("Add a task")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("addFirst")
+            if isEmpty && !store.isLoading {
+                if store.isUnread {
+                    if store.state != .signedOut { unread }
+                } else {
+                    empty
                 }
             }
         }
@@ -64,12 +60,68 @@ struct TaskListPage<Content: View>: View {
         .navigationTitle(title)
         .toolbar {
             if let view {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .page(wide: wide)) {
                     ViewMenu(options: view, standard: standardView, layout: layout)
                 }
             }
         }
     }
+
+    private var empty: some View {
+        ContentUnavailableView {
+            Label(emptyTitle, systemImage: "checkmark.circle")
+        } description: {
+            if let emptyText {
+                Text(emptyText)
+            }
+        } actions: {
+            if offersTask {
+                Button {
+                    quickAdd(defaults)
+                } label: {
+                    Text("Add a task")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(MatTheme.doRed)
+                .accessibilityIdentifier("addFirst")
+            }
+        }
+    }
+
+    /// The first sync failed; the line above says why.
+    private var unread: some View {
+        NotLoadedView { await store.sync() }
+    }
+}
+
+/// A page whose first load did not work: why, and the way to try again.
+struct NotLoadedView: View {
+    /// nil when the page says it above.
+    var problem: String?
+    let retry: () async -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Not loaded yet", systemImage: "arrow.clockwise")
+        } description: {
+            if let problem {
+                Text(problem)
+            }
+        } actions: {
+            Button {
+                Task { await retry() }
+            } label: {
+                Text("Try again")
+            }
+            .accessibilityIdentifier("loadAgain")
+        }
+    }
+}
+
+extension ToolbarItemPlacement {
+    /// The buttons of a page. On a wide screen a task is a column at the right with its own buttons at the top right: those of the page beside it stand on
+    /// the page's side.
+    static func page(wide: Bool) -> ToolbarItemPlacement { wide ? .topBarLeading : .topBarTrailing }
 }
 
 /// A task and its open sub-tasks as rows (indented; folded ones hidden). With a group (wide) its rows take a task dropped on them (`ListDropTarget`):
@@ -115,15 +167,15 @@ struct TaskTree: View {
 // MARK: - Heute
 
 struct TodayView: View {
+    @Environment(\.today) private var today
     let store: ListStore
-    /// The overdue tasks being rescheduled (the ids when "Reschedule" was tapped).
-    @State private var rescheduling: [String]?
+    /// The overdue tasks being rescheduled, as they were when "Reschedule" was tapped.
+    @State private var rescheduling: [DoTask]?
     @AppStorage("view.today") private var view = Self.standard
     static let standard = ViewOptions(sort: .due)
 
     var body: some View {
-        let today = LocalDate.today()
-        let due = store.index.open.filter { $0.dueDate.map { $0 <= today } ?? false }
+        let due = store.due(by: today)
         let overdue = view.sorted(due.filter { $0.dueDate! < today })
         let todays = view.sorted(due.filter { $0.dueDate! == today })
         TaskListPage(store: store, title: String(localized: "Today"), defaults: QuickDefaults(dueDate: today), isEmpty: due.isEmpty && !view.showCompleted,
@@ -136,8 +188,11 @@ struct TodayView: View {
                     HStack {
                         Text("Overdue")
                         Spacer()
-                        Button("Reschedule") {
-                            rescheduling = overdue.map(\.id)
+                        Button {
+                            rescheduling = overdue
+                        } label: {
+                            Text("Reschedule")
+                                .hitArea(height: 20)
                         }
                         .font(.footnote)
                         .textCase(nil)
@@ -160,39 +215,36 @@ struct TodayView: View {
             }
 
             if view.showCompleted {
-                CompletedSection(store: store, title: String(localized: "Completed today")) { _, completion in completion.isOn(today) }
+                CompletedSection(store: store, title: String(localized: "Completed today"), isRecent: true) { _, completion in completion.isOn(today) }
             }
         }
         // the sheet of the swipe for every overdue task: each takes the day chosen and keeps its time and repetition
         .sheet(isPresented: Binding(get: { rescheduling != nil }, set: { if !$0 { rescheduling = nil } })) {
-            let ids = rescheduling ?? []
-            ScheduleSheet(title: String(localized: "Overdue tasks: \(ids.count)"), value: DueValue(date: today), many: true) { value in
-                for id in ids {
-                    if let task = store.data.tasks[id] {
-                        store.schedule(id, Schedule.moved(task, to: value.date))
-                    }
-                }
+            let tasks = rescheduling ?? []
+            ScheduleSheet(title: String(localized: "Overdue tasks: \(tasks.count)"), value: DueValue(date: today), many: true) { value in
+                store.reschedule(tasks, to: value.date)
             }
         }
+        .closedByRoute { rescheduling = nil }
     }
 }
 
 // MARK: - Demnächst
 
 struct UpcomingView: View {
+    @Environment(\.today) private var today
     let store: ListStore
     static let days = 14
     @AppStorage("view.upcoming") private var view = Self.standard
     static let standard = ViewOptions(sort: .due)
 
     var body: some View {
-        let today = LocalDate.today()
         let end = today.adding(days: Self.days - 1)
-        let tasks = view.sorted(store.index.open.filter { $0.dueDate.map { $0 <= end } ?? false })
+        let tasks = view.sorted(store.due(by: end))
         let overdue = tasks.filter { $0.dueDate! < today }
         TaskListPage(store: store, title: String(localized: "Upcoming"), defaults: QuickDefaults(dueDate: today.adding(days: 1)),
                      isEmpty: tasks.isEmpty && !view.showCompleted, emptyTitle: String(localized: "Nothing in the next two weeks"),
-                     view: $view, standardView: Self.standard) {
+                     emptyText: store.emptyText(String(localized: "Tasks with a date show up here.")), view: $view, standardView: Self.standard) {
             if !overdue.isEmpty {
                 Section("Overdue") {
                     ForEach(overdue) { TaskRow(store: store, task: $0) }
@@ -222,7 +274,7 @@ struct UpcomingView: View {
 
             if view.showCompleted {
                 // the check-offs of what was due in these two weeks (or is checked off today)
-                CompletedSection(store: store) { _, completion in
+                CompletedSection(store: store, isRecent: true) { _, completion in
                     completion.isOn(today) || completion.dueDate.map { $0 >= today && $0 <= end } ?? false
                 }
             }
@@ -239,7 +291,7 @@ struct InboxView: View {
         if let inbox = store.data.inbox {
             ProjectTasksView(store: store, projectID: inbox.id)
         } else {
-            TaskListPage(store: store, title: String(localized: "Inbox"), defaults: QuickDefaults(), isEmpty: true) {}
+            TaskListPage(store: store, title: String(localized: "Inbox"), defaults: QuickDefaults(), isEmpty: true, emptyText: store.emptyText(nil)) {}
         }
     }
 }
@@ -247,23 +299,32 @@ struct InboxView: View {
 /// A project: its tasks without a section, then each section; sub-tasks under their task, foldable.
 struct ProjectTasksView: View {
     let store: ListStore
-    let projectID: String
+    /// The id the page was opened with. A project made a moment ago gets MatDo's number while its page is open: `projectID` is the one it has now.
+    private let pageID: String
+    private var projectID: String { store.currentID(pageID) }
     @State private var folded: Set<String> = []
     @State private var addingSection = false
     @State private var editing = false
     @State private var sectionName = ""
     @State private var renaming: DoSection?
+    /// A name that another section of the project has, as it was typed, and the section it was meant for (nil = a new one).
+    @State private var taken: (name: String, section: DoSection?)?
+    @State private var nameIsTaken = false
+    @State private var nameIsTooLong = false
     @State private var confirmDelete = false
+    /// The section to be deleted, in the list or on the board.
+    @State private var doomed: DoSection?
     @State private var reordering = false
     @State private var orderingSections = false
     @State private var showTeam = false
     @AppStorage private var view: ViewOptions
     static let standard = ViewOptions(sort: .manual)
     @Environment(\.dismiss) private var dismiss
+    @WideLayout private var wide
 
     init(store: ListStore, projectID: String) {
         self.store = store
-        self.projectID = projectID
+        pageID = projectID
         _view = AppStorage(wrappedValue: Self.standard, "view.project.\(store.connection.id).\(projectID)")
     }
 
@@ -273,22 +334,21 @@ struct ProjectTasksView: View {
         let sections = project?.sections ?? []
         let loose = top.filter { task in task.sectionId == nil || !sections.contains { $0.id == task.sectionId } }
         let title = project.map { $0.isInbox ? String(localized: "Inbox") : $0.name } ?? ""
+        let shownLayout = reordering ? .list : project?.layout ?? .list
+        let isEmpty = top.isEmpty && sections.isEmpty && !view.showCompleted
         Group {
-        switch reordering ? .list : project?.layout ?? .list {
+        switch shownLayout {
         case .board:
             ProjectBoardView(store: store, projectID: projectID, options: view,
                              addSection: { sectionName = ""; addingSection = true },
-                             renameSection: { renaming = $0; sectionName = $0.name })
+                             renameSection: { renaming = $0; sectionName = $0.name },
+                             deleteSection: { doomed = $0 })
                 .layoutPage(store: store, title: title, defaults: QuickDefaults(projectId: projectID), view: $view, standard: Self.standard, layout: layoutBinding)
-                // the title in the bar: the board scrolls sideways and in its columns, so a large title would never collapse – it stood above the
-                // columns for good (and on the iPad its room stayed empty under the small one: user 11.12.2026 "zu viel Abstand oben drüber")
-                .navigationBarTitleDisplayMode(.inline)
         case .calendar:
             ProjectCalendarView(store: store, projectID: projectID)
                 .layoutPage(store: store, title: title, defaults: QuickDefaults(projectId: projectID), view: $view, standard: Self.standard, layout: layoutBinding)
         case .list:
-        TaskListPage(store: store, title: title,
-                     defaults: QuickDefaults(projectId: projectID), isEmpty: top.isEmpty && sections.isEmpty && !view.showCompleted,
+        TaskListPage(store: store, title: title, defaults: QuickDefaults(projectId: projectID), isEmpty: isEmpty, emptyText: isEmpty ? emptyText(project) : nil,
                      view: reordering ? nil : $view, standardView: Self.standard, layout: reordering ? nil : layoutBinding) {
             if reordering {
                 // the order of each part by dragging (MatDo's drag and drop; sub-tasks move with their task)
@@ -326,17 +386,21 @@ struct ProjectTasksView: View {
                     // under another section's heading = into that section (at its top)
                     HStack {
                         Text(section.name)
+                        // the style `.secondary` would be a lighter grey than the one a header has already
                         Text("\(list.count)")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Color.secondary)
                         Spacer()
                         Menu {
                             Button { renaming = section; sectionName = section.name } label: { Label("Rename", systemImage: "pencil") }
-                            Button(role: .destructive) { store.deleteSection(projectID, sectionID: section.id) } label: { Label("Delete section", systemImage: "trash") }
+                            Button(role: .destructive) { doomed = section } label: { Label("Delete section", systemImage: "trash") }
+                                .tint(.red)
                         } label: {
                             Image(systemName: "ellipsis")
-                                .frame(width: 30, height: 24)
+                                .hitArea(height: 24)
                         }
+                        .padding(.trailing, -7)
                         .accessibilityLabel(String(localized: "Section menu"))
+                        .accessibilityIdentifier("sectionMenu")
                     }
                     .modifier(ListDropTarget(store: store, group: group, before: shown.first?.id))
                 }
@@ -350,9 +414,13 @@ struct ProjectTasksView: View {
         }
         }
         }
+        // The title in the bar: the board scrolls sideways and in its columns, so a large title would never collapse – it stood above the columns for good,
+        // and on the iPad its room stayed empty under the small one (user 11.12.2026 "zu viel Abstand oben drüber"). Said here and not in the branch of the
+        // board: a mode that came with the layout left the room of the large title behind.
+        .navigationBarTitleDisplayMode(wide || shownLayout == .board ? .inline : .large)
         .environment(\.editMode, .constant(reordering ? .active : .inactive))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .page(wide: wide)) {
                 if reordering {
                     Button("Done") { withAnimation { reordering = false } }
                         .fontWeight(.semibold)
@@ -370,18 +438,24 @@ struct ProjectTasksView: View {
                     }
 
                     if let project, !project.isInbox {
-                        Button { editing = true } label: { Label("Edit project", systemImage: "pencil") }
-                            .accessibilityIdentifier("editProject")
+                        let offers = project.offers
+                        if offers.contains(.edit) {
+                            Button { editing = true } label: { Label("Edit project", systemImage: "pencil") }
+                                .accessibilityIdentifier("editProject")
+                        }
                         if store.managesTeams {
                             if project.teamId != nil {
                                 // who is in it, inviting by address, roles, leaving – as the web's pages of a team
                                 Button { showTeam = true } label: { Label("Team and members", systemImage: "person.2") }
                                     .accessibilityIdentifier("projectTeam")
-                            } else {
+                            } else if offers.contains(.edit) {
                                 Button { editing = true } label: { Label("Share with a team", systemImage: "person.badge.plus") }
                             }
                         }
-                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete project", systemImage: "trash") }
+                        if offers.contains(.delete) {
+                            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete project", systemImage: "trash") }
+                                .tint(.red)
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -393,6 +467,7 @@ struct ProjectTasksView: View {
         .navigationDestination(isPresented: $showTeam) {
             if let id = project?.teamId {
                 TeamView(store: store, team: MatDoTeam(id: id, name: project?.teamName ?? ""))
+                    .matPushedPage()
             }
         }
         .sheet(isPresented: $orderingSections) {
@@ -400,27 +475,42 @@ struct ProjectTasksView: View {
         }
         .alert(String(localized: "Add section"), isPresented: $addingSection) {
             TextField("Name", text: $sectionName)
-            Button("Add") {
-                let name = sectionName.trimmingCharacters(in: .whitespaces)
-                if !name.isEmpty { store.addSection(projectID, name: name) }
-            }
+            Button("Add") { saveSection(nil) }
             Button("Cancel", role: .cancel) {}
         }
         .alert(String(localized: "Rename section"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $sectionName)
             Button("Save") {
-                if let section = renaming, !sectionName.trimmingCharacters(in: .whitespaces).isEmpty {
-                    store.renameSection(projectID, sectionID: section.id, name: sectionName)
-                }
+                if let section = renaming { saveSection(section) }
                 renaming = nil
             }
             Button("Cancel", role: .cancel) { renaming = nil }
         }
-        .confirmationDialog(String(localized: "Delete the project with its tasks?"), isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete project", role: .destructive) {
-                store.deleteProject(projectID)
-                dismiss()
+        .alert(String(localized: "There is a section called “\(taken?.name ?? "")” in this project already."), isPresented: $nameIsTaken) {
+            Button("Choose another name") {
+                if let section = taken?.section { renaming = section } else { addingSection = true }
             }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert(Limits.hint(Limits.excess(sectionName, Limits.name)) ?? "", isPresented: $nameIsTooLong) {
+            Button("Choose another name") {
+                if let section = taken?.section { renaming = section } else { addingSection = true }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(String(localized: "Delete the project with its tasks?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete project", role: .destructive) { store.deleteProject(projectID) }
+        }
+        .confirmationDialog(String(localized: "Delete the section “\(doomed?.name ?? "")”?"),
+                            isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
+                            titleVisibility: .visible, presenting: doomed) { section in
+            Button("Delete section", role: .destructive) { store.deleteSection(projectID, sectionID: section.id) }
+        } message: { _ in
+            Text("Its tasks stay in the project.")
+        }
+        // deleted, here or on another device: the page goes (beside the sidebar it is the first of its stack and cannot, there `DoSplitView` shows another one)
+        .onChange(of: project == nil) { _, isGone in
+            if isGone { dismiss() }
         }
         .sheet(isPresented: $editing) {
             if let project {
@@ -431,6 +521,30 @@ struct ProjectTasksView: View {
 }
 
 extension ProjectTasksView {
+    /// Of a project in which something was done already nobody says "yet"; the inbox is no project.
+    private func emptyText(_ project: DoProject?) -> String? {
+        let isNew = project?.isInbox == false && !store.data.tasks.values.contains { $0.projectId == projectID }
+        return store.emptyText(isNew ? String(localized: "No tasks in this project yet.") : nil)
+    }
+
+    /// Adds a section or gives one another name. MatDo keeps a name once in a project and would refuse it with the next sync, when the question is long gone:
+    /// it is said here, and what was typed stays in the field.
+    private func saveSection(_ section: DoSection?) {
+        let name = sectionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != section?.name else { return }
+        if Limits.excess(name, Limits.name) > 0 {
+            taken = (name, section)
+            nameIsTooLong = true
+        } else if store.isMatDo, store.data.section(taking: name, in: projectID, except: section.map { store.currentID($0.id) }) != nil {
+            taken = (name, section)
+            nameIsTaken = true
+        } else if let section {
+            store.renameSection(projectID, sectionID: section.id, name: name)
+        } else {
+            store.addSection(projectID, name: name)
+        }
+    }
+
     /// The project's layout as the "Ansicht" menu changes it: the project's field `view` (FORMAT.md) – a `PATCH` of MatDo, a record of a local list –,
     /// so every device shows it; nil for a project of a newer client (shown, not changed).
     fileprivate var layoutBinding: Binding<ProjectLayout>? {
@@ -490,7 +604,7 @@ struct SectionOrderSheet: View {
         NavigationStack {
             List {
                 ForEach(ids, id: \.self) { id in
-                    Label(sections.first { $0.id == id }?.name ?? "", systemImage: "rectangle.split.1x2")
+                    Label(sections.first { $0.id == store.currentID(id) }?.name ?? "", systemImage: "rectangle.split.1x2")
                 }
                 .onMove { ids.move(fromOffsets: $0, toOffset: $1) }
             }
@@ -511,6 +625,7 @@ struct SectionOrderSheet: View {
             .onAppear { ids = sections.map(\.id) }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 }
 
@@ -533,13 +648,16 @@ struct AddInSectionRow: View {
 
 struct LabelTasksView: View {
     let store: ListStore
-    let labelID: String
+    /// As the page of a project: opened with this id, `labelID` is the one it has now.
+    private let pageID: String
+    private var labelID: String { store.currentID(pageID) }
     @AppStorage private var view: ViewOptions
     static let standard = ViewOptions(sort: .due)
+    @Environment(\.dismiss) private var dismiss
 
     init(store: ListStore, labelID: String) {
         self.store = store
-        self.labelID = labelID
+        pageID = labelID
         _view = AppStorage(wrappedValue: Self.standard, "view.label.\(store.connection.id).\(labelID)")
     }
 
@@ -547,7 +665,8 @@ struct LabelTasksView: View {
         let label = store.index.labelsByID[labelID]
         let tasks = view.sorted(store.index.open.filter { $0.labels.contains(labelID) })
         TaskListPage(store: store, title: label.map { "@" + $0.name } ?? "", defaults: QuickDefaults(labelIds: [labelID]),
-                     isEmpty: tasks.isEmpty && !view.showCompleted, view: $view, standardView: Self.standard) {
+                     isEmpty: tasks.isEmpty && !view.showCompleted, emptyText: store.emptyText(String(localized: "No open tasks with this label.")),
+                     view: $view, standardView: Self.standard) {
             Section {
                 ForEach(tasks) { TaskRow(store: store, task: $0) }
             }
@@ -556,12 +675,18 @@ struct LabelTasksView: View {
                 CompletedSection(store: store) { task, _ in task.labels.contains(labelID) }
             }
         }
+        // as the page of a project
+        .onChange(of: label == nil) { _, isGone in
+            if isGone { dismiss() }
+        }
     }
 }
 
 /// Erledigt: every check-off, newest first, day by day; the newest one of a task can be taken back.
 struct CompletedView: View {
+    @Environment(\.today) private var today
     let store: ListStore
+    @State private var history = CompletedHistory(limit: 500)
 
     struct Entry: Identifiable {
         let completion: DoCompletion
@@ -570,21 +695,34 @@ struct CompletedView: View {
     }
 
     var body: some View {
-        let entries = store.data.tasks.values.flatMap { task in task.completions.map { Entry(completion: $0, task: task) } }
-            .sorted { ($0.completion.at ?? .distantPast) > ($1.completion.at ?? .distantPast) }
-        let days = Dictionary(grouping: entries.prefix(500)) { LocalDate($0.completion.at ?? Date()) }
+        let entries = history.entries(of: store)
+        let hasMore = history.hasMore(than: entries.count, in: store)
+        let days = Dictionary(grouping: entries.prefix(history.limit)) { LocalDate($0.completion.at ?? Date()) }
         List {
             ForEach(days.keys.sorted(by: >), id: \.self) { day in
-                Section(DayText.short(day) == DayText.heading(day) ? DayText.heading(day) : DayText.short(day) + " · " + DayText.heading(day)) {
+                let short = DayText.short(day, today: today)
+                Section(short == DayText.heading(day) ? short : short + " · " + DayText.heading(day)) {
                     ForEach(days[day]!.sorted { ($0.completion.at ?? .distantPast) > ($1.completion.at ?? .distantPast) }) { entry in
-                        CompletedRow(store: store, entry: entry)
+                        CompletedRow(store: store, entry: entry, history: history)
                     }
+                }
+            }
+
+            if hasMore {
+                Section {
+                    if entries.isEmpty {
+                        Text("Nothing completed")
+                            .foregroundStyle(.secondary)
+                    }
+
+                    LoadOlderRow(history: history) { await history.loadOlder(from: store) }
                 }
             }
         }
         .matReadableWidth()
+        .matGroupedBackground()
         .overlay {
-            if entries.isEmpty {
+            if entries.isEmpty && !hasMore {
                 ContentUnavailableView("Nothing completed yet", systemImage: "checkmark.circle", description: Text("What you check off shows here."))
             }
         }
@@ -595,8 +733,10 @@ struct CompletedView: View {
 
 struct CompletedRow: View {
     @Environment(\.openTask) private var openTask
+    @Environment(\.today) private var today
     let store: ListStore
     let entry: CompletedView.Entry
+    let history: CompletedHistory
     /// The day too (a list not grouped by day: Ansicht › Show completed).
     var showDay = false
 
@@ -609,11 +749,11 @@ struct CompletedRow: View {
                 Text(entry.task.content)
                 HStack(spacing: 6) {
                     if let at = entry.completion.at {
-                        Text((showDay ? DayText.short(LocalDate(at)) + " " : "") + at.formatted(date: .omitted, time: .shortened))
+                        Text((showDay ? DayText.short(LocalDate(at), today: today) + " " : "") + DayText.time(at))
                     }
 
                     if let next = entry.completion.nextDue {
-                        Label(DayText.short(next), systemImage: "repeat")
+                        Label(DayText.short(next, today: today), systemImage: "repeat")
                             .labelStyle(.compactMeta)
                     }
 
@@ -626,10 +766,15 @@ struct CompletedRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { openTask(entry.task.id) }
+        .onTapGesture(perform: open)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, open)
+        .accessibilityIdentifier("completedRow")
         .swipeActions(edge: .leading) {
             if canUndo {
                 Button {
+                    history.handOver(entry.task, to: store)
                     store.reopen(entry.task.id)
                 } label: {
                     Label("Reopen", systemImage: "arrow.uturn.backward")
@@ -637,5 +782,10 @@ struct CompletedRow: View {
                 .tint(.blue)
             }
         }
+    }
+
+    private func open() {
+        history.handOver(entry.task, to: store)
+        openTask(entry.task.id)
     }
 }

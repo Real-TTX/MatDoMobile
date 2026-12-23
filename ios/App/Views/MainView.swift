@@ -9,8 +9,12 @@ struct MainView: View {
     @State private var tab = "today"
     /// The page beside the sidebar on a wide screen (kept in step with `tab` when the window changes between narrow and wide).
     @State private var widePage: DoPage = .today
-    @State private var quickDefaults: QuickDefaults?
-    @State private var openID: String?
+    /// The quick add that is open. Its box keeps its identity as long as the sheet is there: a new one would be a new, empty sheet.
+    @State private var quick: DefaultsBox?
+    /// What was typed in a quick add that a route closed.
+    @State private var typed = QuickKeeper()
+    /// The task whose page is open: a sheet on the phone, a column on a wide screen – one draft for both.
+    @State private var open: TaskDraft?
     @State private var settings = false
     @State private var signingIn = false
     /// The pages pushed on the tab Projekte (a project or a label a shortcut opened).
@@ -18,20 +22,20 @@ struct MainView: View {
 
     var body: some View {
         if let store = model.current {
-            let today = LocalDate.today()
             // the numbers of MatDo's menu: due today and overdue, the open tasks of the inbox
-            let dueCount = store.index.open.filter { $0.dueDate.map { $0 <= today } ?? false }.count
+            let dueCount = store.due(by: model.day).count
             let inboxCount = store.data.inbox.map { inbox in store.index.open.filter { $0.projectId == inbox.id }.count } ?? 0
+            let untold = model.untold
             Group {
                 if wide {
-                    DoSplitView(store: store, page: $widePage, openID: $openID) { settings = true }
+                    DoSplitView(store: store, page: $widePage, open: open) { show(nil, in: store) } openSettings: { settings = true }
                 } else {
                     tabs(store, dueCount: dueCount, inboxCount: inboxCount)
                 }
             }
             .background {
                 DoKeyboardShortcuts {
-                    quickDefaults = wide ? widePage.quickDefaults : (tab == "today" ? QuickDefaults(dueDate: LocalDate.today()) : QuickDefaults())
+                    if quick == nil { quick = DefaultsBox(store: store, defaults: pageDefaults) }
                 } show: { target in
                     widePage = target
                     tab = target.tab
@@ -50,59 +54,72 @@ struct MainView: View {
                 }
             }
             .id(store.connection.id)
-            .onChange(of: store.connection.id) { _, _ in projectsPath = NavigationPath() }
+            .onChange(of: store.connection.id) { _, _ in
+                projectsPath = NavigationPath()
+                // the task open in the column is one of the other list
+                if open?.store !== store { show(nil, in: store) }
+            }
             .modifier(TaskActionsHost(store: store))
-            .environment(\.openTask, OpenTaskAction { openID = $0 })
-            .environment(\.quickAdd, QuickAddAction { quickDefaults = $0 })
-            .sheet(item: Binding(get: { quickDefaults.map(DefaultsBox.init) }, set: { quickDefaults = $0?.defaults })) { box in
-                QuickAddView(store: store, defaults: box.defaults)
+            .environment(\.openTask, OpenTaskAction { show($0, in: store) })
+            .environment(\.quickAdd, QuickAddAction { quick = DefaultsBox(store: store, defaults: $0) })
+            .environment(\.signInAgain, SignInAgainAction { signingIn = true })
+            .sheet(item: $quick) { box in
+                QuickAddView(store: box.store, defaults: box.defaults, keeper: typed)
             }
             // a task: a sheet on the phone; on a wide screen the column at the right of DoSplitView
-            .sheet(item: Binding(get: { wide ? nil : openID.map(IDBox.init) }, set: { openID = $0?.id })) { box in
-                TaskDetailView(store: store, taskID: box.id)
-                    .environment(\.openTask, OpenTaskAction { openID = $0 })
+            .sheet(item: Binding(get: { wide ? nil : open }, set: { if $0 == nil && !wide { show(nil, in: store) } })) { draft in
+                TaskDetailView(draft: draft)
+                    .environment(\.openTask, OpenTaskAction { show($0, in: store) })
                     .environment(\.quickAdd, QuickAddAction { defaults in
-                        openID = nil
-                        quickDefaults = defaults
+                        show(nil, in: store)
+                        quick = DefaultsBox(store: store, defaults: defaults)
                     })
             }
             .sheet(isPresented: $settings) {
                 SettingsView()
             }
             .sheet(isPresented: $signingIn) {
-                SignInView(target: store.isCloud ? .cloud(listID: store.connection.id) : .matdo, server: store.connection.serverURL) { signingIn = false }
+                SignInView(target: store.isCloud ? .cloud(listID: store.connection.id) : .matdo(listID: store.connection.id), server: store.connection.signInServer) {
+                    signingIn = false
+                }
             }
-            .alert(String(localized: "Sign in again"), isPresented: Binding(get: { store.state == .signedOut && !signingIn && !settings }, set: { _ in })) {
-                Button("Sign in") { signingIn = true }
-                Button("Later", role: .cancel) {}
+            // told once, by the binding and not by the button: a second call would take the message of another list along unread
+            .alert(String(localized: "Not everything was saved"), isPresented: Binding(get: { untold != nil }, set: { if !$0 { untold?.store.toldOfMessage() } })) {
+                Button("OK", role: .cancel) {}
             } message: {
-                Text(store.isCloud ? String(localized: "The cloud no longer accepts this iPhone (it was removed from the devices of your account). Please sign in again.")
-                                   : String(localized: "MatDo no longer accepts this iPhone (it was disconnected under Connected apps). Please sign in again."))
+                Text(untold?.text ?? "")
             }
-            .alert(String(localized: "Not saved"), isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
-                Button("OK", role: .cancel) { store.message = nil }
+            .alert(String(localized: "The data of “\(store.connection.name)” could not be read"),
+                   isPresented: Binding(get: { store.isPutAside }, set: { if !$0 { store.toldOfPutAside() } })) {
+                Button("OK", role: .cancel) { store.toldOfPutAside() }
             } message: {
-                Text(store.message ?? "")
+                Text(store.isUnsynced
+                     ? String(localized: "MatDo put the file aside and starts with a new one. It is kept as long as you delete neither the app nor the list: contact support, perhaps the tasks can still be rescued.")
+                     : String(localized: "MatDo put the file aside and loads the list again. Changes that had not been sent yet may be missing."))
             }
             .onChange(of: model.route) { _, route in
                 follow(route)
             }
             .onAppear { follow(model.route) }
-            .onChange(of: model.openTask?.task) { _, task in
-                if let task {
-                    openID = task
-                    model.openTask = nil
-                }
-            }
             .task {
                 #if DEBUG
                 // the screenshots: no question of the system over the list
                 if ProcessInfo.processInfo.environment["MATDO_NO_ASK"] == "1" { return }
                 #endif
-                _ = await Reminders.requestPermission()
+                await Reminders.requestPermission()
                 Reminders.shared.scheduleSoon()
             }
         }
+    }
+
+    /// What a new task gets on the page shown (⌘N, the "+" of a widget).
+    private var pageDefaults: QuickDefaults {
+        (wide ? widePage : DoPage(tab: tab)).quickDefaults(today: model.day)
+    }
+
+    /// Opens the page of a task, or closes it (nil). What was changed on the page before is saved (`TaskDraft.open`).
+    private func show(_ id: String?, in store: ListStore) {
+        open = TaskDraft.open(id, after: open, in: store)
     }
 
     /// The tabs of the phone (and of a narrow window on the iPad).
@@ -136,14 +153,18 @@ struct MainView: View {
             }
     }
 
-    /// Where a widget, a control or Siri sent the app: a tab, the quick add, a task (a sheet open is closed first).
+    /// Where a widget, a reminder, a control or Siri sent the app: a tab, the quick add, a task. A sheet that is open is closed first – the pages close theirs
+    /// (`closedByRoute`) –: iOS shows one at a time. What was typed in the quick add is there again in the next one (`QuickKeeper`).
     private func follow(_ route: AppModel.Route?) {
-        guard let route else { return }
+        guard let route, let store = model.current else { return }
         model.route = nil
-        let covered = settings || openID != nil || quickDefaults != nil
+        // the quick add is there already, perhaps with a text
+        if route == .add && quick != nil { return }
+        let covered = settings || signingIn || open != nil || quick != nil || Self.isCovered
         settings = false
-        openID = nil
-        quickDefaults = nil
+        signingIn = false
+        show(nil, in: store)
+        quick = nil
         Task {
             if covered {
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -154,19 +175,26 @@ struct MainView: View {
                 tab = name
                 widePage = DoPage(tab: name)
             case .add:
-                quickDefaults = wide ? widePage.quickDefaults : (tab == "today" ? QuickDefaults(dueDate: LocalDate.today()) : QuickDefaults())
+                quick = DefaultsBox(store: store, defaults: pageDefaults)
             case .task(let id):
-                openID = id
+                show(id, in: store)
+            // one that is gone (an old widget, a link): the page Projekte
             case .project(let id):
                 tab = "projects"
-                projectsPath = NavigationPath([ProjectsPage.project(id)])
+                projectsPath = NavigationPath(store.project(id) == nil ? [] : [ProjectsPage.project(id)])
                 widePage = .project(id)
             case .label(let id):
                 tab = "projects"
-                projectsPath = NavigationPath([ProjectsPage.label(id)])
+                projectsPath = NavigationPath(store.label(id) == nil ? [] : [ProjectsPage.label(id)])
                 widePage = .label(id)
             }
         }
+    }
+
+    /// A sheet or a question is on the screen, whichever page shows it.
+    private static var isCovered: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .contains { $0.rootViewController?.presentedViewController != nil }
     }
 
     /// A tab: its own navigation (the tab Projekte with a path a shortcut can set), with the switch of the lists, the gear and "+".
@@ -210,11 +238,26 @@ enum ProjectsPage: Hashable {
 
 private struct DefaultsBox: Identifiable {
     let id = UUID()
+    /// The list the sheet was opened in: a route may show another one before the sheet is gone.
+    let store: ListStore
     let defaults: QuickDefaults
 }
 
-private struct IDBox: Identifiable {
-    let id: String
+/// Signs a list in again, from the banner that says it is signed out: the list shown, or in the settings the one whose page it is. None in another sheet: a second
+/// one of the main view could not open over it.
+struct SignInAgainAction {
+    var action: (() -> Void)?
+}
+
+private struct SignInAgainKey: EnvironmentKey {
+    static let defaultValue = SignInAgainAction()
+}
+
+extension EnvironmentValues {
+    var signInAgain: SignInAgainAction {
+        get { self[SignInAgainKey.self] }
+        set { self[SignInAgainKey.self] = newValue }
+    }
 }
 
 /// The lists of the person (this iPhone, MatCloud, MatDo servers): only with two or more.
@@ -251,6 +294,8 @@ struct ListSwitcher: View {
 
 /// The "+" at the bottom right of every list: the quick add with the defaults of the page.
 struct AddButton: View {
+    /// What a page that scrolls under it leaves free at its end: nothing stays below the button for good.
+    static let room: CGFloat = 88
     @Environment(\.quickAdd) private var quickAdd
     let defaults: QuickDefaults
 
@@ -271,20 +316,111 @@ struct AddButton: View {
     }
 }
 
-/// Where the sync stands, above a list: offline with changes waiting, signed out, a server without the API, an error.
-struct SyncBanner: View {
+/// The list could not be written on this iPhone: what was changed since is gone when the app ends. On the pages of all tabs until it works again.
+struct SaveProblemBanner: View {
     let store: ListStore
 
     var body: some View {
-        if let text {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                Text(text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        if let problem = store.saveProblem {
+            MatBanner(problem.text, symbol: "exclamationmark.triangle.fill", kind: .problem, button: String(localized: "Try again")) {
+                store.saveAgain()
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("saveProblem")
+        }
+    }
+}
+
+/// What a list says above its tasks – not saved, loading, offline, signed out – as its first sections.
+struct StatusSections: View {
+    let store: ListStore
+
+    var body: some View {
+        SaveProblemSection(store: store)
+
+        if store.isLoading {
+            Section { LoadingRow() }
+        }
+
+        if SyncBanner.isShown(store) {
+            Section {
+                SyncBanner(store: store)
+                    .bannerRow()
+            }
+        }
+    }
+}
+
+/// The banner of what could not be saved as a section of a list.
+struct SaveProblemSection: View {
+    let store: ListStore
+
+    var body: some View {
+        if store.saveProblem != nil {
+            Section {
+                SaveProblemBanner(store: store)
+                    .bannerRow()
+            }
+        }
+    }
+}
+
+private struct BannerRow: ViewModifier {
+    @WideLayout private var wide
+
+    func body(content: Content) -> some View {
+        content
+            // on a wide screen it is one line: that low, the round corners of a row would cut off the banner's own
+            .listRowInsets(wide ? EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4) : EdgeInsets())
+            .listRowBackground(Color.clear)
+    }
+}
+
+extension View {
+    /// A `MatBanner` as a row of a list: it has a ground of its own.
+    func bannerRow() -> some View { modifier(BannerRow()) }
+}
+
+extension SaveProblem {
+    var text: String {
+        switch self {
+        case .noSpace: return String(localized: "Not saved: there is no space left on this iPhone. Please free some.")
+        case .other: return String(localized: "Not saved: the list could not be written on this iPhone. Please leave the app open.")
+        }
+    }
+}
+
+/// A list that is read for the first time.
+struct LoadingRow: View {
+    var body: some View {
+        HStack {
+            ProgressView()
+            Text("Loading the list …")
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Where the sync stands: offline, signed out (with the way back in), a server without the API, an error. Nothing while all is well.
+struct SyncBanner: View {
+    @Environment(\.signInAgain) private var signInAgain
+    let store: ListStore
+
+    static func isShown(_ store: ListStore) -> Bool { store.state != .ok && store.state != .idle }
+
+    var body: some View {
+        if let text {
+            MatBanner(text, symbol: icon, kind: kind, button: store.state == .signedOut && signInAgain.action != nil ? String(localized: "Connect again") : nil) {
+                signInAgain.action?()
+            }
             .accessibilityIdentifier("syncBanner")
+        }
+    }
+
+    private var kind: MatBanner.Kind {
+        switch store.state {
+        case .signedOut, .needsUpdate: return .warning
+        case .failed: return .problem
+        default: return .note
         }
     }
 
@@ -299,11 +435,13 @@ struct SyncBanner: View {
     private var text: String? {
         switch store.state {
         case .offline:
-            return store.pending > 0 ? String(localized: "Offline – \(store.pending) changes wait on this iPhone.") : String(localized: "Offline – the list as it was last.")
+            if store.pending > 0 { return String(localized: "Offline – \(store.pending) changes waiting.") }
+            return store.lastSync.map { String(localized: "Offline – as of \(DayText.moment($0))") } ?? String(localized: "Offline")
         case .signedOut:
-            return String(localized: "Signed out – sign in again in the settings.")
+            return String(localized: "Signed out.")
         case .needsUpdate:
-            return store.isCloud ? String(localized: "This cloud does not know MatDo yet.") : String(localized: "This MatDo needs an update for the app.")
+            return store.isCloud ? String(localized: "This MatCloud does not know MatDo yet. It needs an update.")
+                : String(localized: "This MatDo needs an update for the app.")
         case .failed(let message):
             return message
         case .idle, .ok:

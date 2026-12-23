@@ -1,14 +1,28 @@
 import MatKit
 import SwiftUI
 
-// The layouts of a project besides the list (ThixDo docs/CONCEPT.md › A project as a list, a board or a calendar; MatDo's `_Board`/`_Calendar`):
+// The layouts of a project besides the list (MatDoDesktop docs/CONCEPT.md › A project as a list, a board or a calendar; MatDo's `_Board`/`_Calendar`):
 // chosen in "Ansicht" (`ViewMenu`), kept as the project's field `view`.
 
 extension View {
     /// What every page of a project has around its layout: the title, "Ansicht" with the layout, the "+" with the project, pull to refresh.
     func layoutPage(store: ListStore, title: String, defaults: QuickDefaults, view: Binding<ViewOptions>, standard: ViewOptions,
                     layout: Binding<ProjectLayout>?) -> some View {
-        self
+        modifier(LayoutPage(store: store, title: title, defaults: defaults, view: view, standard: standard, layout: layout))
+    }
+}
+
+private struct LayoutPage: ViewModifier {
+    @WideLayout private var wide
+    let store: ListStore
+    let title: String
+    let defaults: QuickDefaults
+    let view: Binding<ViewOptions>
+    let standard: ViewOptions
+    let layout: Binding<ProjectLayout>?
+
+    func body(content: Content) -> some View {
+        content
             .overlay(alignment: .bottomTrailing) {
                 AddButton(defaults: defaults)
             }
@@ -17,10 +31,25 @@ extension View {
             }
             .navigationTitle(title)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .page(wide: wide)) {
                     ViewMenu(options: view, standard: standard, layout: layout)
                 }
             }
+    }
+}
+
+/// What a list says above its tasks – not saved, offline, signed out, loading – for the layouts that are no list. It stands in the stack of the page.
+private struct PageStatus: View {
+    let store: ListStore
+
+    var body: some View {
+        if store.saveProblem != nil || store.isLoading || SyncBanner.isShown(store) {
+            VStack(alignment: .leading, spacing: 10) {
+                SaveProblemBanner(store: store)
+                if store.isLoading { LoadingRow() }
+                SyncBanner(store: store)
+            }
+        }
     }
 }
 
@@ -37,6 +66,7 @@ struct ProjectBoardView: View {
     let options: ViewOptions
     let addSection: () -> Void
     let renameSection: (DoSection) -> Void
+    let deleteSection: (DoSection) -> Void
     @Environment(\.quickAdd) private var quickAdd
 
     struct Column: Identifiable {
@@ -47,6 +77,20 @@ struct ProjectBoardView: View {
     }
 
     var body: some View {
+        // What belongs above the columns stands in this stack, never in a `safeAreaInset`, and the board itself keeps away from the bar: a view that scrolls
+        // only across and begins right at the safe area moves its content down by the height of the bar once more. The columns then began a quarter down the
+        // screen and ended behind the tab bar.
+        VStack(spacing: 0) {
+            PageStatus(store: store)
+                .padding([.horizontal, .top], 16)
+            board
+                .padding(.top, 8)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    @ViewBuilder
+    private var board: some View {
         let project = store.data.projects[projectID]
         let sections = project?.sections ?? []
         let top = store.index.byProject[projectID] ?? []
@@ -73,10 +117,9 @@ struct ProjectBoardView: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.bottom, 8)
         }
         .scrollTargetBehavior(.viewAligned)
-        .background(Color(.systemGroupedBackground))
         .accessibilityIdentifier("board")
     }
 
@@ -89,20 +132,27 @@ struct ProjectBoardView: View {
                 Text(name)
                     .font(.headline)
                 Text("\(column.tasks.count)")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 if let section = column.section {
                     Menu {
                         Button { renameSection(section) } label: { Label("Rename", systemImage: "pencil") }
-                        Button(role: .destructive) { store.deleteSection(projectID, sectionID: section.id) } label: { Label("Delete section", systemImage: "trash") }
+                        Button(role: .destructive) { deleteSection(section) } label: { Label("Delete section", systemImage: "trash") }
+                            .tint(.red)
                     } label: {
                         Image(systemName: "ellipsis")
-                            .frame(width: 30, height: 24)
+                            .hitArea(height: 24)
                     }
+                    .padding(.trailing, -7)
                     .accessibilityLabel(String(localized: "Section menu"))
+                    .accessibilityIdentifier("sectionMenu")
                 }
             }
+            // with and without the menu: the cards of all columns begin on one line
+            .frame(minHeight: 28)
             .padding(.horizontal, 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("boardHeader")
 
             ScrollView(.vertical) {
                 VStack(spacing: 8) {
@@ -136,7 +186,7 @@ struct ProjectBoardView: View {
                     .foregroundStyle(MatTheme.doRedText)
                     .accessibilityIdentifier("boardAdd")
                 }
-                .padding(.bottom, 80)
+                .padding(.bottom, AddButton.room)
             }
             .scrollIndicators(.hidden)
         }
@@ -206,16 +256,11 @@ struct BoardCard: View {
     let store: ListStore
     let task: DoTask
     let moves: [Move]
+    @State private var check = TaskCheck()
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Button {
-                store.complete(task.id)
-            } label: {
-                CheckCircle(priority: task.priority, done: false)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Complete"))
+            TaskCheckButton(store: store, task: task, check: check)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(task.content)
@@ -223,11 +268,12 @@ struct BoardCard: View {
                 if task.priority < 4 {
                     Label {
                         Text(verbatim: "P\(task.priority)")
+                            .foregroundStyle(.secondary)
                     } icon: {
                         Image(systemName: "flag.fill")
+                            .foregroundStyle(PriorityColor.of(task.priority))
                     }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(PriorityColor.of(task.priority))
+                    .font(.caption.weight(.semibold))
                 }
 
                 TaskMeta(store: store, task: task, showProject: false, childCount: store.index.children[task.id]?.count ?? 0)
@@ -248,7 +294,9 @@ struct BoardCard: View {
             TaskMenu(store: store, task: task)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: Text("Complete")) { store.complete(task.id) }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { openTask(task.id) }
+        .accessibilityAction(named: Text(task.isCompleted ? String(localized: "Reopen") : String(localized: "Complete"))) { check.toggle(task, in: store) }
         .accessibilityActions {
             ForEach(moves, id: \.title) { move in
                 Button(move.title, action: move.action)
@@ -272,29 +320,53 @@ struct ProjectCalendarView: View {
     @AppStorage("calendar.week") private var week = false
     /// A wide screen: the month with the titles of the tasks in its days, the chosen day beside it.
     @WideLayout private var wide
+    @Environment(\.today) private var today
     @State private var anchor = LocalDate.today()
     @State private var selected = LocalDate.today()
+    @State private var width: CGFloat = 0
 
     private var mode: ProjectCalendar.Mode { week ? .week : .month }
 
+    /// What the month has room for: a wide screen is not wide enough for everything when it stands upright or a task is open beside it.
+    struct MonthLayout: Equatable {
+        static let dayWidth: CGFloat = 320
+        static let spacing: CGFloat = 16
+        static let padding: CGFloat = 8
+        /// The chosen day stands beside the month, else below it.
+        let isBeside: Bool
+        /// The titles of the tasks stand in the days, else a dot for each.
+        let hasTitles: Bool
+
+        /// - Parameter width: what the page has beside the sidebar.
+        init(wide: Bool, width: CGFloat) {
+            isBeside = wide && width >= 720
+            let month = width - 2 * Self.spacing - (isBeside ? Self.dayWidth + Self.spacing : 0)
+            hasTitles = wide && (month - 2 * Self.padding) / 7 >= 60
+        }
+    }
+
+    private var month: MonthLayout { MonthLayout(wide: wide, width: width) }
+
     var body: some View {
-        let today = LocalDate.today()
         let tasks = projectTasks
         let days = ProjectCalendar.days(mode, anchor: anchor, today: today, tasks: tasks)
         let undated = (store.index.byProject[projectID] ?? []).filter { $0.dueDate == nil }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                PageStatus(store: store)
                 header(days: days)
                 if week {
                     ForEach(days) { day in
                         weekDay(day, today: today)
                     }
-                } else if wide {
-                    HStack(alignment: .top, spacing: 16) {
+                } else if month.isBeside {
+                    HStack(alignment: .top, spacing: MonthLayout.spacing) {
+                        // a grid takes only half of a stack by itself
                         monthGrid(days)
+                            .frame(maxWidth: .infinity)
                         if let day = days.first(where: { $0.date == selected }) {
                             dayList(day)
-                                .frame(width: 320)
+                                .frame(width: MonthLayout.dayWidth)
                         }
                     }
                 } else {
@@ -306,12 +378,18 @@ struct ProjectCalendarView: View {
 
                 undatedStrip(undated)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, MonthLayout.spacing)
             .padding(.top, 8)
-            .padding(.bottom, 96)
+            .padding(.bottom, AddButton.room)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(Color(.systemGroupedBackground))
         .accessibilityIdentifier("calendar")
+        .onChange(of: today) { before, now in
+            // midnight: what was on today goes on with it, a day or a week that was chosen stays
+            if selected == before { selected = now }
+            if anchor == before { anchor = now }
+        }
     }
 
     /// Every open task of the project, sub-tasks too.
@@ -335,15 +413,19 @@ struct ProjectCalendarView: View {
                 }
 
                 Spacer()
-                Button { page(-1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
+                Button { page(-1) } label: { Image(systemName: "chevron.left").hitArea(height: 36) }
                     .accessibilityLabel(week ? String(localized: "Previous week") : String(localized: "Previous month"))
-                Button("Today") {
-                    anchor = LocalDate.today()
-                    selected = anchor
+                    .accessibilityIdentifier("calendarBack")
+                Button {
+                    anchor = today
+                    selected = today
+                } label: {
+                    Text("Today").hitArea(height: 36)
                 }
                 .accessibilityIdentifier("calendarToday")
-                Button { page(1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
+                Button { page(1) } label: { Image(systemName: "chevron.right").hitArea(height: 36) }
                     .accessibilityLabel(week ? String(localized: "Next week") : String(localized: "Next month"))
+                    .accessibilityIdentifier("calendarNext")
             }
 
             Picker("Period", selection: $week) {
@@ -379,12 +461,13 @@ struct ProjectCalendarView: View {
                 monthCell(day)
             }
         }
-        .padding(8)
+        .padding(MonthLayout.padding)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
     }
 
     private func monthCell(_ day: CalendarDay) -> some View {
         let chosen = day.date == selected
+        let hasTitles = month.hasTitles
         return Button {
             if chosen {
                 quickAdd(QuickDefaults(projectId: projectID, dueDate: day.date))
@@ -396,9 +479,12 @@ struct ProjectCalendarView: View {
                 Text("\(day.date.day)")
                     .font(.callout.weight(day.isToday ? .bold : .regular))
                     .foregroundStyle(day.isToday ? Color.white : day.inPeriod ? Color.primary : Color.secondary)
+                    // seven columns on a phone leave no more room: with very large letters the number gets smaller instead of "1…"
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(day.isToday ? MatTheme.doRed : .clear))
-                if wide {
+                if hasTitles {
                     // room for the titles: the first three, then how many more
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(day.items.prefix(3)) { item in
@@ -430,7 +516,7 @@ struct ProjectCalendarView: View {
                     .frame(height: 5)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: wide ? 96 : 48, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: hasTitles ? 96 : 48, alignment: .top)
             .background(RoundedRectangle(cornerRadius: 10).fill(highlight(day.date.iso, chosen: chosen)))
         }
         .buttonStyle(.plain)
@@ -449,7 +535,7 @@ struct ProjectCalendarView: View {
                 Text(DayText.heading(day.date))
                     .font(.headline)
                 Text("\(day.items.count)")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 addButton(day.date)
             }
@@ -505,7 +591,7 @@ struct ProjectCalendarView: View {
             quickAdd(QuickDefaults(projectId: projectID, dueDate: day))
         } label: {
             Image(systemName: "plus")
-                .frame(width: 36, height: 36)
+                .hitArea(height: 36)
         }
         .foregroundStyle(MatTheme.doRedText)
         .accessibilityLabel(String(localized: "Add a task on \(DayText.format(day, "EEEE d MMMM"))"))
@@ -514,32 +600,25 @@ struct ProjectCalendarView: View {
 
     // ---- without a date
 
+    /// No "+" of its own: the round one of the page makes a task without a date, and stood on it.
     private func undatedStrip(_ tasks: [DoTask]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Without a date", systemImage: "calendar.badge.minus")
                     .font(.headline)
                 Text("\(tasks.count)")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Spacer()
-                Button {
-                    quickAdd(QuickDefaults(projectId: projectID))
-                } label: {
-                    Image(systemName: "plus")
-                        .frame(width: 36, height: 36)
-                }
-                .foregroundStyle(MatTheme.doRedText)
-                .accessibilityLabel(String(localized: "Add a task without a date"))
             }
 
             if tasks.isEmpty {
-                Text("Every task has a date.")
+                Text("No tasks without a date.")
                     .foregroundStyle(.secondary)
                     .font(.subheadline)
             }
 
             ForEach(tasks) { task in
-                CalendarTaskRow(store: store, item: CalendarItem(task: task, date: LocalDate.today(), occurrence: false), showsTime: false)
+                CalendarTaskRow(store: store, item: CalendarItem(task: task, date: today, occurrence: false), showsTime: false)
             }
         }
         .padding(12)
@@ -570,13 +649,13 @@ struct ProjectCalendarView: View {
     }
 
     private func canDrop(_ id: String, on day: LocalDate?) -> Bool {
-        guard let task = store.data.tasks[id], store.canEdit(id), !task.isCompleted else { return false }
+        guard let task = store.task(id), store.canEdit(id), !task.isCompleted else { return false }
         return task.projectId == projectID && task.dueDate != day
     }
 
     /// A task onto a day: that day, its time and repetition stay (only this date); onto the strip: no date (time and repetition go too).
     private func drop(_ ids: [String], on day: LocalDate?) -> Bool {
-        guard let id = ids.first, canDrop(id, on: day), let task = store.data.tasks[id] else {
+        guard let id = ids.first, canDrop(id, on: day), let task = store.task(id) else {
             return false
         }
 
@@ -597,6 +676,7 @@ struct CalendarTaskRow: View {
     let store: ListStore
     let item: CalendarItem
     var showsTime = true
+    @State private var check = TaskCheck()
 
     var body: some View {
         let task = item.task
@@ -606,13 +686,7 @@ struct CalendarTaskRow: View {
                     .foregroundStyle(PriorityColor.of(task.priority))
                     .frame(width: 22, height: 22)
             } else {
-                Button {
-                    store.complete(task.id)
-                } label: {
-                    CheckCircle(priority: task.priority, done: false)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Complete"))
+                TaskCheckButton(store: store, task: task, check: check)
             }
 
             if showsTime, let time = task.dueTime {
@@ -635,13 +709,16 @@ struct CalendarTaskRow: View {
             openTask(task.id)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(item.occurrence ? String(localized: "Repeats") : "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { openTask(task.id) }
+        .accessibilityValue(item.occurrence ? String(localized: "Repeats") : task.spokenPriority)
         .accessibilityIdentifier(item.occurrence ? "calendarOccurrence" : "calendarTask")
 
         if item.occurrence {
             row
         } else {
             row
+                .accessibilityAction(named: Text(task.isCompleted ? String(localized: "Reopen") : String(localized: "Complete"))) { check.toggle(task, in: store) }
                 .contextMenu {
                     TaskMenu(store: store, task: task)
                 }

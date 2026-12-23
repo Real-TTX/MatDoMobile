@@ -1,10 +1,10 @@
 # MatDo: the web app (PWA) and the iPhone app
 
-What MatDo's web app (`MatDo/src/MatDo/Pages`, README "Auf einen Blick", 10.12.2026) offers, and what the iPhone app (`Apps/MatDo`) had before and has
+What MatDo's web app (`MatDo/src/MatDo/Pages`, README "Auf einen Blick", 10.12.2026) offers, and what the iPhone app (this repository) had before and has
 now. "MatDo" = a list on a MatDo server; "local" = a list on this iPhone, with or without the sync of MatCloud – there are no teams there (FORMAT.md: a
 cloud list belongs to one account), so the team features are not shown for it, never faked.
 
-Server side (MatDo branch `feature/app-api-teams`, not deployed): `GET|POST|PATCH|DELETE teams`, `teams/{id}/members` (add by address, role, remove,
+Server side: `GET|POST|PATCH|DELETE teams`, `teams/{id}/members` (add by e-mail address, role, remove,
 leave), `teams/{id}/plan` (the Putzplan of a week), `teamId` on `POST|PATCH projects`, the field `rotation` of a task (`PATCH tasks/{id}`), `authorId` of a
 comment, features `teamAdmin`, `rotation`, `reorder` in `me` (MatDo `docs/APP-API.md`, tests `AppTeamsTests`).
 
@@ -16,7 +16,9 @@ comment, features `teamAdmin`, `rotation`, `reorder` in `me` (MatDo `docs/APP-AP
 | Change / delete a team (owner) | ✓ | – | ✓ MatDo | deleting keeps its projects as the deleter's own |
 | Members with roles ("who is in it") | ✓ | – | ✓ MatDo | `TeamView`: name, address, Eigentümer/Mitglied, "(du)" |
 | Add a member by the address of their account | ✓ | – | ✓ MatDo | one message for "no account" and "already a member", as the web |
-| Change a role, remove a member (owner); leave (every member, not the last owner) | ✓ | – | ✓ MatDo | context menu / swipe; tasks of someone who goes lose the assignee |
+| Change a role, remove a member (owner); leave (every member, not the last owner) | ✓ | – | ✓ MatDo | context menu / swipe; tasks of someone who goes lose the assignee; the only owner is not offered to leave |
+| Edit, archive, favour or delete a team project (its owner and the team's owners) | ✓ (refused otherwise) | – | ✓ MatDo | not offered to other members, once MatDo sends `canManage` with a project; until then its refusal is said |
+| Texts that are too long | cut without a word | – | said, not saved | `Limits`: the app has MatDo's lengths |
 | Team projects in the menu, grouped by team | ✓ | marked only | ✓ MatDo | Projekte: a section per team with a link to the team |
 | Make a project a team project / personal again | ✓ | – | ✓ MatDo | `ProjectEditor` "Geteilt mit"; asks first: assignees and rotations go |
 | From a team project to its team and members | ✓ (menu icon) | – | ✓ MatDo | project menu › "Team und Mitglieder" (personal: "Mit einem Team teilen") |
@@ -31,19 +33,19 @@ comment, features `teamAdmin`, `rotation`, `reorder` in `me` (MatDo `docs/APP-AP
 | Project and section of a task | ✓ | ✓ (page); menu "Move to" | ✓ | the long-press menu says "Projekt" (as the web's field) with the sections of each project |
 | Sub-tasks (tree, fold, add) | ✓ | ✓ | ✓ | |
 | Comments with author | ✓ | ✓ | ✓ | only one's own can be deleted (as the web; `authorId`) |
-| History of check-offs (who, when, for which date, next) | ✓ | ✓ | ✓ | task page "Verlauf", Erledigt (by whom in MatDo lists) |
+| History of check-offs (who, when, for which date, next) | ✓ | ✓ | ✓ | task page "Verlauf", Erledigt (by whom in MatDo lists); the feed has the tasks completed in the last 30 days, older ones come with "Ältere laden" (needs the network) |
 | Reopen the newest check-off | ✓ | ✓ | ✓ | |
 | Swipe: complete / schedule / delete; long-press menu | ✓ | ✓ | ✓ | |
 | Drag & drop order | ✓ | – | ✓ | project menu › "Aufgaben sortieren" (each part, sub-tasks go along); on the iPad also by dragging a row (into another section, onto a day of Demnächst/Heute, onto the sidebar – the targets light up, 11.12.2026); MatDo `tasks/reorder` |
-| Heute with overdue and "Verschieben" (the sheet of the swipe for all of them) | ✓ | ✓ | ✓ | |
-| Demnächst (14 days) | ✓ | ✓ | ✓ | |
-| Counts in the menu (Heute red when overdue, Eingang, projects) | ✓ | projects only | ✓ | tab badges Heute and Eingang |
+| Heute with overdue and "Verschieben" (the sheet of the swipe for all of them) | ✓ | ✓ | ✓ | as the web only what is given to nobody or to oneself (`ListStore.isMine`, 22.12.2026) |
+| Demnächst (14 days) | ✓ | ✓ | ✓ | the same rule |
+| Counts in the menu (Heute red when overdue, Eingang, projects) | ✓ | projects only | ✓ | tab badges Heute and Eingang; Heute by the same rule |
 | **Filter & search** | | | | |
 | Text search | ✓ | ✓ | ✓ | also labels and comments |
 | Filter priority, label, date (overdue/today/7 days/none), project | ✓ | ✓ | ✓ | |
 | Filter assigned | ✓ | – | ✓ MatDo | see Teams |
 | Sort (manual, date, priority, name, created; descending) | ✓ | – | ✓ | Suche and the filters (icon in the bar) |
-| Completed as a filter | ✓ | ✓ | ✓ | |
+| Completed as a filter | ✓ | ✓ | ✓ | also alone, without another filter; of a MatDo list those of the last 30 days |
 | Saved filters | – | – | – | the web has none (presets only, as the app) |
 | **Projects, sections, labels** | | | | |
 | Project: name, colour, favourite | ✓ | ✓ | ✓ | |
@@ -53,16 +55,16 @@ comment, features `teamAdmin`, `rotation`, `reorder` in `me` (MatDo `docs/APP-AP
 | Sections: add, rename, delete | ✓ | ✓ | ✓ | |
 | Sections: order | ✓ (sort order field) | – | ✓ | project menu › "Abschnitte sortieren" |
 | Delete a project (with its tasks) | ✓ | ✓ | ✓ | |
-| Completed tasks of a project (filter "Erledigt") | ✓ | – | ✓ | project menu › "Erledigte zeigen" |
+| Completed tasks of a project (filter "Erledigt") | ✓ | – | ✓ | Ansicht › "Erledigte zeigen", older ones with "Ältere laden" |
 | Labels: add, delete | ✓ | ✓ | ✓ | |
 | Labels: rename, colour, favourite | ✓ | – | ✓ | `LabelEditor`, context menu |
 | A project as a list, a board (Kanban) or a calendar – the project's field `view`, the same on every device | ✓ (10.12.2026) | – | ✓ | Ansicht › Darstellung; board: a column per section, drag a card or its menu; calendar: month/week, drag onto a day, tap the chosen day to add |
 | **Settings** | | | | |
 | Keywords (Schlüsselwörter) with "Ausprobieren" | ✓ | – | ✓ | local lists: editable (the cloud account's); MatDo: shown, changed in its web (link) |
-| Reminder at the time or 10/30/60 min before | ✓ | at the time | ✓ | local notifications of this iPhone |
-| Daily overview at a time | ✓ | – | ✓ | the next 7 days, each with what is due |
-| Number on the app icon | ✓ | ✓ | ✓ | |
-| Head of the menu: logo and name | ✓ | – | ✓ | `MatAppHeader` (MatKit) at the top of the settings, with version and the list shown; MatPhoto too |
+| Reminder at the time or 10/30/60 min before | ✓ | at the time | ✓ | local notifications of this iPhone; as MatDo's only one's own tasks and none of an archived project |
+| Daily overview at a time | ✓ | – | ✓ | the next 7 days, each with what is due; the same rule |
+| Number on the app icon | ✓ | ✓ | ✓ | the same rule; at midnight it goes on by itself |
+| Head of the menu: logo and name | ✓ | – | ✓ | `MatAppHeader` (MatKit) at the top of the settings, with the version |
 | Profile (name, language, time zone, theme) | ✓ | – | – | the iPhone's language and appearance; the name of this device |
 | Webhooks, connected apps, password, your data (GDPR), hotkeys | ✓ | – | – | web only (account and server matters; the app is one of the connected apps) |
 | Administration (users, connections, system) | ✓ | – | – | web only |
@@ -85,8 +87,8 @@ that is one of the app's English words – the run of 10.12. found none (the key
 
 | Menu: Projekt with sections | Projekte with the team | The team | Putzplan |
 |---|---|---|---|
-| ![](images/matdo-21b-menu-project.png) | ![](images/matdo-22-projects-team.png) | ![](images/matdo-24-team.png) | ![](images/matdo-25-putzplan.png) |
+| ![](images/21b-menu-project.png) | ![](images/22-projects-team.png) | ![](images/24-team.png) | ![](images/25-putzplan.png) |
 
-| A team task (assigned, Reihum) | Settings with the app at the top | The team, dark | MatPhoto's settings |
-|---|---|---|---|
-| ![](images/matdo-28-task-team.png) | ![](images/matdo-30-settings-header.png) | ![](images/matdo-24-team-dark.png) | ![](images/16b-settings-header.png) |
+| A team task (assigned, Reihum) | Settings with the app at the top | The team, dark |
+|---|---|---|
+| ![](images/28-task-team.png) | ![](images/30-settings-header.png) | ![](images/24-team-dark.png) |

@@ -34,7 +34,7 @@ struct AddTaskIntent: AppIntent {
     @Parameter(title: "Due", kind: .dateTime)
     var due: Date?
 
-    @Parameter(title: "Repetition", description: "In words, as in the quick add: “every Monday”, “jeden 1.”")
+    @Parameter(title: "Repetition", description: "In words, as in the quick add: “every Monday”, “every 1st”")
     var repetition: String?
 
     @Parameter(title: "Deadline", kind: .date)
@@ -95,6 +95,8 @@ struct AddTaskIntent: AppIntent {
         guard let store = lists.store(list?.id ?? project?.listID ?? section?.listID) else { throw ShortcutError.listGone }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ShortcutError.empty }
+        let excess = max(store.excess(ofQuickAdd: trimmed), Limits.excess(details, Limits.description))
+        guard excess == 0 else { throw ShortcutError.tooLong(excess) }
 
         var projectID: String?
         if let project {
@@ -107,12 +109,12 @@ struct AddTaskIntent: AppIntent {
         if let section {
             let owner = store.currentID(section.projectID)
             guard section.listID == store.connection.id, projectID == nil || projectID == owner,
-                  store.data.projects[owner]?.sections.contains(where: { $0.id == section.sectionID }) == true else {
+                  let current = store.project(owner)?.sections.first(where: { $0.id == store.currentID(section.sectionID) }) else {
                 throw ShortcutError.sectionElsewhere
             }
 
             projectID = owner
-            sectionID = section.sectionID
+            sectionID = current.id
         }
 
         // what can be refused is checked before the task is made
@@ -127,7 +129,7 @@ struct AddTaskIntent: AppIntent {
 
         let labelIDs = Self.labelIDs(labels ?? [], in: store)
         guard let id = store.quickAdd(trimmed, defaults: QuickDefaults(projectId: projectID, sectionId: sectionID, labelIds: labelIDs)),
-              let task = store.data.tasks[id] else {
+              let task = store.task(id) else {
             throw ShortcutError.empty
         }
 
@@ -137,7 +139,7 @@ struct AddTaskIntent: AppIntent {
         }
 
         await IntentLists.settle(store)
-        guard let made = store.data.tasks[store.currentID(id)] else { throw ShortcutError.taskGone }
+        guard let made = store.task(id) else { throw ShortcutError.taskGone }
         return TaskEntity(made, in: store)
     }
 
@@ -147,8 +149,8 @@ struct AddTaskIntent: AppIntent {
         var ids: [String] = []
         for label in labels {
             let id: String
-            if label.listID == store.connection.id, let existing = label.labelID.map(store.currentID), store.data.labels[existing] != nil {
-                id = existing
+            if label.listID == store.connection.id, let existing = label.labelID.flatMap(store.label) {
+                id = existing.id
             } else if let named = store.data.label(named: LabelEntity.cleanName(label.name)) {
                 id = named.id
             } else {
@@ -229,9 +231,8 @@ struct AddTaskIntent: AppIntent {
 
     /// The time of a moment of Shortcuts; midnight means a day without a time.
     static func time(of date: Date) -> LocalTime? {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-        guard let hour = parts.hour, let minute = parts.minute, hour != 0 || minute != 0 else { return nil }
-        return LocalTime(hour, minute)
+        let time = LocalTime.now(date)
+        return time.minutes == 0 ? nil : time
     }
 }
 
@@ -324,10 +325,10 @@ struct GetTasksIntent: AppIntent {
             throw ShortcutError.listGone
         }
 
-        return lists.stores(listID)
-            .flatMap { store in Self.select(store, scope: scope, filter: filter.map(store.currentID), priority: priority, overdueOnly: overdueOnly).map { (store, $0) } }
-            .sorted { ListIndex.byDue($0.1, $1.1) }
-            .map { TaskEntity($0.1, in: $0.0) }
+        let tasks = lists.stores(listID).flatMap { store in
+            Self.select(store, scope: scope, filter: filter.map(store.currentID), priority: priority, overdueOnly: overdueOnly).map { (store, $0) }
+        }
+        return ListIndex.inDueOrder(tasks) { $0.1 }.map { TaskEntity($0.1, in: $0.0) }
     }
 
     /// The open tasks of a list in a view (as the tabs and the widgets choose them), the nearest first.
@@ -337,10 +338,9 @@ struct GetTasksIntent: AppIntent {
         var tasks = store.index.open
         switch scope {
         case .today:
-            tasks = tasks.filter { ($0.dueDate ?? .farFuture) <= today }
+            tasks = store.due(by: today)
         case .upcoming:
-            let end = today.adding(days: 6)
-            tasks = tasks.filter { $0.dueDate.map { $0 >= today && $0 <= end } ?? false }
+            tasks = store.due(by: today.adding(days: 6)).filter { ($0.dueDate ?? .farFuture) >= today }
         case .inbox:
             let inbox = store.data.inbox?.id
             tasks = tasks.filter { $0.projectId == inbox }
@@ -363,7 +363,7 @@ struct GetTasksIntent: AppIntent {
             tasks = tasks.filter { ($0.dueDate ?? .farFuture) < today }
         }
 
-        return tasks.sorted(by: ListIndex.byDue)
+        return ListIndex.inDueOrder(tasks)
     }
 }
 
@@ -423,7 +423,7 @@ struct MarkTaskDoneIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<TaskEntity> & ProvidesDialog {
         let (done, next) = try await run()
         if let next {
-            return .result(value: done, dialog: "“\(done.title)” is done – next on \(next).")
+            return .result(value: done, dialog: "“\(done.title)” is done. Next: \(next).")
         }
 
         return .result(value: done, dialog: "Completed “\(done.title)”.")
@@ -440,7 +440,7 @@ struct MarkTaskDoneIntent: AppIntent {
             await IntentLists.settle(store)
         }
 
-        guard let after = store.data.tasks[store.currentID(id)] else { throw ShortcutError.taskGone }
+        guard let after = store.task(id) else { throw ShortcutError.taskGone }
         let next = !after.isCompleted && before.isRepeating ? after.dueDate.map { DayText.short($0, today: store.today()) } : nil
         return (TaskEntity(after, in: store), next)
     }
@@ -483,7 +483,7 @@ struct RescheduleTaskIntent: AppIntent {
         let moved = try await run()
         if let due = moved.due {
             let day = DayText.short(LocalDate(due))
-            return .result(value: moved, dialog: "“\(moved.title)” is due \(day) now.")
+            return .result(value: moved, dialog: "New date for “\(moved.title)”: \(day).")
         }
 
         return .result(value: moved, dialog: "“\(moved.title)” has no date now.")
@@ -512,7 +512,7 @@ struct RescheduleTaskIntent: AppIntent {
 
         store.schedule(id, target == .noDate ? DueValue() : Schedule.resolve(value, was: DueValue(current), today: today))
         await IntentLists.settle(store)
-        guard let after = store.data.tasks[store.currentID(id)] else { throw ShortcutError.taskGone }
+        guard let after = store.task(id) else { throw ShortcutError.taskGone }
         return TaskEntity(after, in: store)
     }
 }

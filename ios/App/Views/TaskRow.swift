@@ -21,6 +21,15 @@ extension Color {
     }
 }
 
+extension View {
+    /// What is tapped is at least 44 points high and wide, while the row stays as high as the symbol in it is (`height`).
+    func hitArea(height: CGFloat, minWidth: CGFloat = 44) -> some View {
+        frame(minWidth: minWidth, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, (height - 44) / 2)
+    }
+}
+
 /// The round check in the colour of the priority; the tick shows when it is done.
 struct CheckCircle: View {
     let priority: Int
@@ -40,7 +49,62 @@ struct CheckCircle: View {
             }
         }
         .frame(width: 22, height: 22)
-        .contentShape(Rectangle().inset(by: -10))
+        .contentShape(Rectangle().inset(by: -11))
+    }
+}
+
+/// The check-off of one place where a task is shown: the circle fills, a moment later the store has it. Whatever is tapped until then is the second tap of a
+/// double tap and does nothing – a repeating task would be open again already, on its next day, and lose that one, too.
+@MainActor
+@Observable
+final class TaskCheck {
+    /// The circle is filled, the store does not know yet.
+    private(set) var isRunning = false
+
+    /// The round check: done, or open again.
+    func toggle(_ task: DoTask, in store: ListStore) {
+        if task.isCompleted {
+            store.reopen(task.id)
+        } else {
+            complete(task.id, shown: task.dueDate, in: store)
+        }
+    }
+
+    /// - Parameters:
+    ///   - shown: the date that is checked off. When the task is on another one by the time the store is to have it – somebody else was faster –, nothing happens.
+    ///   - then: once the store has it (the page of the task closes).
+    @discardableResult
+    func complete(_ id: String, shown: LocalDate? = nil, in store: ListStore, then: @escaping @MainActor () -> Void = {}) -> Task<Void, Never>? {
+        guard !isRunning else { return nil }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.easeOut(duration: 0.15)) { isRunning = true }
+        return Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if shown == nil || store.task(id)?.dueDate == shown {
+                store.complete(id)
+            }
+
+            isRunning = false
+            then()
+        }
+    }
+}
+
+/// The round check to tap, the same in a list, on the board and in the calendar.
+struct TaskCheckButton: View {
+    let store: ListStore
+    let task: DoTask
+    let check: TaskCheck
+
+    var body: some View {
+        Button {
+            check.toggle(task, in: store)
+        } label: {
+            CheckCircle(priority: task.priority, done: task.isCompleted || check.isRunning)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(task.isCompleted ? String(localized: "Reopen") : String(localized: "Complete"))
+        .accessibilityIdentifier("check")
     }
 }
 
@@ -64,7 +128,7 @@ struct TaskRow: View {
     let store: ListStore
     let task: DoTask
     var options = RowOptions()
-    @State private var checking = false
+    @State private var check = TaskCheck()
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -72,15 +136,8 @@ struct TaskRow: View {
                 Color.clear.frame(width: CGFloat(options.depth) * 18, height: 1)
             }
 
-            Button {
-                toggle()
-            } label: {
-                CheckCircle(priority: task.priority, done: task.isCompleted || checking)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 1)
-            .accessibilityLabel(task.isCompleted ? String(localized: "Reopen") : String(localized: "Complete"))
-            .accessibilityIdentifier("check")
+            TaskCheckButton(store: store, task: task, check: check)
+                .padding(.top, 1)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.content)
@@ -102,7 +159,7 @@ struct TaskRow: View {
                     Image(systemName: "chevron.right")
                         .rotationEffect(.degrees(options.folded ? 0 : 90))
                         .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+                        .hitArea(height: 28)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(options.folded ? String(localized: "Show sub-tasks") : String(localized: "Hide sub-tasks"))
@@ -114,13 +171,17 @@ struct TaskRow: View {
         }
         .modifier(TaskDragSource(store: store, task: task, enabled: wide && !task.isCompleted && store.canEdit(task.id)))
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: Text("Complete")) { toggle() }
+        .accessibilityAddTraits(.isButton)
+        // a double tap opens the task, never the check that is in the element, too
+        .accessibilityAction { openTask(task.id) }
+        .accessibilityValue(task.spokenPriority)
+        .accessibilityAction(named: Text(task.isCompleted ? String(localized: "Reopen") : String(localized: "Complete"))) { check.toggle(task, in: store) }
         .accessibilityAction(named: Text("Schedule")) { actions.schedule(task.id) }
         .accessibilityAction(named: Text("Delete")) { actions.delete(task.id) }
         .accessibilityIdentifier("task")
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button {
-                toggle()
+                check.toggle(task, in: store)
             } label: {
                 Label(task.isCompleted ? String(localized: "Reopen") : String(localized: "Complete"), systemImage: task.isCompleted ? "arrow.uturn.backward" : "checkmark")
             }
@@ -149,33 +210,23 @@ struct TaskRow: View {
             TaskMenu(store: store, task: task)
         }
     }
-
-    private func toggle() {
-        if task.isCompleted {
-            store.reopen(task.id)
-            return
-        }
-
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.easeOut(duration: 0.15)) { checking = true }
-        let id = task.id
-        Task {
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            store.complete(id)
-            checking = false
-        }
-    }
 }
 
-/// The line under the title: date and time (red when overdue), repetition, deadline, sub-tasks, comments, labels, assignee, project.
+extension DoTask {
+    /// The priority in words, which the eye sees in the colour of the check; the lowest one is none.
+    var spokenPriority: String { priority < 4 ? String(localized: "Priority \(priority)") : "" }
+}
+
+/// The line under the title: date and time (red when overdue: a day before today, as MatDo's web), repetition, deadline, sub-tasks, comments, labels,
+/// assignee, project.
 struct TaskMeta: View {
+    @Environment(\.today) private var today
     let store: ListStore
     let task: DoTask
     var showProject = true
     var childCount = 0
 
     var body: some View {
-        let today = LocalDate.today()
         let parts = metaParts(today: today)
         if !parts.isEmpty {
             ViewThatFits(in: .horizontal) {
@@ -190,7 +241,7 @@ struct TaskMeta: View {
     private func metaParts(today: LocalDate) -> [AnyView] {
         var parts: [AnyView] = []
         if let due = task.dueDate {
-            let color: Color = task.isCompleted ? .secondary : due < today ? .red : due == today ? .green : .secondary
+            let color: Color = task.isCompleted ? .secondary : due < today ? MatTheme.errorText : due == today ? MatTheme.okText : .secondary
             var text = DayText.short(due, today: today)
             if let time = task.dueTime {
                 text += " " + DayText.time(time)
@@ -208,20 +259,22 @@ struct TaskMeta: View {
         if let deadline = task.deadlineDate {
             parts.append(AnyView(Label(DayText.short(deadline, today: today), systemImage: "flag")
                 .labelStyle(.compactMeta)
-                .foregroundStyle(deadline < today && !task.isCompleted ? Color.red : Color.secondary)))
+                .foregroundStyle(deadline < today && !task.isCompleted ? MatTheme.errorText : Color.secondary)))
         }
 
         if childCount > 0 {
-            parts.append(AnyView(Label("\(childCount)", systemImage: "list.bullet.indent").labelStyle(.compactMeta)))
+            parts.append(AnyView(Label("\(childCount)", systemImage: "list.bullet.indent").labelStyle(.compactMeta)
+                .accessibilityLabel(String(localized: "Sub-tasks: \(childCount)"))))
         }
 
         if !task.comments.isEmpty {
-            parts.append(AnyView(Label("\(task.comments.count)", systemImage: "text.bubble").labelStyle(.compactMeta)))
+            parts.append(AnyView(Label("\(task.comments.count)", systemImage: "text.bubble").labelStyle(.compactMeta)
+                .accessibilityLabel(String(localized: "Comments: \(task.comments.count)"))))
         }
 
         for id in task.labels {
             if let label = store.index.labelsByID[id] {
-                parts.append(AnyView(Text("@" + label.name).foregroundStyle(Color(hexText: label.color))))
+                parts.append(dot(label.color, "@" + label.name))
             }
         }
 
@@ -230,13 +283,18 @@ struct TaskMeta: View {
         }
 
         if showProject, let project = store.index.projectsByID[task.projectId ?? ""] {
-            parts.append(AnyView(HStack(spacing: 4) {
-                Circle().fill(Color(hexText: project.color)).frame(width: 7, height: 7)
-                Text(project.isInbox ? String(localized: "Inbox") : project.name)
-            }))
+            parts.append(dot(project.color, project.isInbox ? String(localized: "Inbox") : project.name))
         }
 
         return parts
+    }
+
+    /// A label or a project: its colour as a dot – as small text many of the colours could not be read.
+    private func dot(_ color: String, _ name: String) -> AnyView {
+        AnyView(HStack(spacing: 4) {
+            Circle().fill(Color(hexText: color)).frame(width: 7, height: 7)
+            Text(name)
+        })
     }
 }
 
@@ -327,6 +385,8 @@ struct TaskMenu: View {
         } label: {
             Label("Delete", systemImage: "trash")
         }
+        // the accent of the app is a red, too: without it the symbol of a menu takes that one
+        .tint(.red)
     }
 }
 
@@ -364,7 +424,17 @@ private struct QuickAddKey: EnvironmentKey {
     static let defaultValue = QuickAddAction()
 }
 
+private struct TodayKey: EnvironmentKey {
+    static var defaultValue: LocalDate { .today() }
+}
+
 extension EnvironmentValues {
+    /// The day every page goes by (`AppModel.day`): a page that asked `LocalDate.today()` itself would stay on yesterday until something else draws it again.
+    var today: LocalDate {
+        get { self[TodayKey.self] }
+        set { self[TodayKey.self] = newValue }
+    }
+
     var openTask: OpenTaskAction {
         get { self[OpenTaskKey.self] }
         set { self[OpenTaskKey.self] = newValue }

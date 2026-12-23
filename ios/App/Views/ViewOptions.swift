@@ -98,34 +98,68 @@ struct ViewMenu: View {
 }
 
 /// What was checked off, as a section below the open tasks of a page ("Show completed"): every check-off of the tasks given – a repeating task's too,
-/// which stays open –, newest first, at most 200; the newest one of a task can be taken back by a swipe.
+/// which stays open –, newest first, 200 at a time; the newest one of a task can be taken back by a swipe.
 struct CompletedSection: View {
     let store: ListStore
     var title = String(localized: "Completed")
+    /// The page is one of days (Heute, Demnächst): nothing older belongs on it.
+    var isRecent = false
     /// The check-offs that belong to the page.
     let include: (DoTask, DoCompletion) -> Bool
+    @State private var history = CompletedHistory(limit: 200)
 
     var body: some View {
-        let entries = store.data.tasks.values
-            .flatMap { task in task.completions.filter { include(task, $0) }.map { CompletedView.Entry(completion: $0, task: task) } }
-            .sorted { ($0.completion.at ?? .distantPast) > ($1.completion.at ?? .distantPast) }
+        let entries = history.entries(of: store, include)
         Section {
             if entries.isEmpty {
                 Text("Nothing completed")
                     .foregroundStyle(.secondary)
             }
 
-            ForEach(entries.prefix(200)) { entry in
-                CompletedRow(store: store, entry: entry, showDay: true)
+            ForEach(entries.prefix(history.limit)) { entry in
+                CompletedRow(store: store, entry: entry, history: history, showDay: true)
+            }
+
+            if !isRecent, history.hasMore(than: entries.count, in: store) {
+                LoadOlderRow(history: history) { await history.loadOlder(from: store, include) }
             }
         } header: {
             HStack {
                 Text(title)
+                // the style `.secondary` would be a lighter grey than the one a header has already
                 Text("\(entries.count)")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.secondary)
             }
         }
         .accessibilityIdentifier("completedSection")
+    }
+}
+
+/// The foot of the check-offs: the older ones (`CompletedHistory`), or why they did not come.
+struct LoadOlderRow: View {
+    let history: CompletedHistory
+    let load: () async -> Void
+
+    var body: some View {
+        if let problem = history.problem {
+            Label(problem, systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+
+        Button {
+            Task { await load() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(history.problem == nil ? String(localized: "Load older") : String(localized: "Try again"))
+                if history.isLoading {
+                    ProgressView()
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .disabled(history.isLoading)
+        .accessibilityIdentifier("loadOlder")
     }
 }
 

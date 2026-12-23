@@ -19,7 +19,7 @@ packages:
   # MatKit by its tag (github.com/Real-TTX/MatKit); MATKIT_LOCAL=1 (scripts/build.sh) adds the checkout ../../MatKit as a local package, which overrides it
   MatKit:
     url: https://github.com/Real-TTX/MatKit
-    from: 0.1.0
+    from: 0.3.2
   # The shared fixtures of MatDo's domain (MatDo src/MatDo.Domain/Fixtures, product MatDoFixtures of MatDo's Package.swift): the cases the parser and
   # the repetitions, the calendar of a project and the rules of tasks (check-off, reopen, merge) must pass, the same as MatDo.Domain's C# tests.
   # Taken by the commit of the tag MatDo.Domain/v1.2.0 (a new version: its tag's commit).
@@ -56,7 +56,7 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSLocalNetworkUsageDescription: MatDo connects to your MatDo server in the local network.
+        NSLocalNetworkUsageDescription: MatDo connects to your server in the local network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
@@ -86,6 +86,8 @@ targets:
         excludes: ["Info.plist", "*.entitlements"]
       - path: Shared/Widget
       - path: Shared/Model/LocalDate.swift
+      - path: Shared/Model/AppLanguage.swift
+      - path: Shared/Model/ThisDevice.swift
     dependencies:
       - package: MatKit
       - sdk: WidgetKit.framework

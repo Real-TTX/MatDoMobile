@@ -120,7 +120,7 @@ final class LiveMatDoTests: XCTestCase {
         XCTAssertTrue(plan.anyPlan)
         XCTAssertTrue(plan.entries.contains { $0.taskId == bath.id && $0.assigneeId == me.userId })
 
-        let renamed = try await api.updateTeam(team.id, name: marker + " WG", description: nil, color: "#246fe0")
+        let renamed = try await api.updateTeam(team.id, team.changes(name: marker + " WG", description: "", color: "#246fe0"))
         XCTAssertEqual(renamed?.name, marker + " WG")
         try await api.deleteTeam(team.id)
         await store.sync()

@@ -1,70 +1,101 @@
 import MatKit
 import SwiftUI
 
-/// What went wrong with a call of the teams, in the words of the app: MatDo's message, or that the teams need the network.
-func teamProblem(_ error: Error) -> String {
-    if let api = error as? MatAPIError {
-        return api.message
+private extension ListStore {
+    /// The pages of the teams ask MatDo itself. Without a token there is nobody to ask, and they say what the list says: signed out.
+    func teamsAPI() throws -> MatDoAPI {
+        guard let api else { throw MatProblem.signedOut }
+        return api
     }
+}
 
-    if error is URLError {
-        return String(localized: "No connection to MatDo – the teams need the network.")
+/// What went wrong on a page of the teams that shows something already.
+private struct TeamProblemSection: View {
+    let problem: String
+    /// Loads the page again; nil after a change that MatDo refused.
+    var retry: (() async -> Void)?
+
+    var body: some View {
+        Section {
+            HStack(spacing: 8) {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("teamProblem")
+                if let retry {
+                    Button {
+                        Task { await retry() }
+                    } label: {
+                        Text("Try again")
+                            .fontWeight(.semibold)
+                            .hitArea(height: 18)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("loadAgain")
+                }
+            }
+            .font(.footnote)
+        }
     }
-
-    return error.localizedDescription
 }
 
 /// Teams (MatDo lists with `teamAdmin`, as the page `/Teams`): the teams of the person, a new one. Teams exist only on a MatDo server – a list on
 /// this iPhone or in MatCloud has none, so this page is never offered there.
 struct TeamsView: View {
+    @WideLayout private var wide
     let store: ListStore
-    @State private var teams: [MatDoTeam] = []
-    @State private var loaded = false
+    /// nil until MatDo has answered.
+    @State private var teams: [MatDoTeam]?
     @State private var problem: String?
     @State private var creating = false
 
     var body: some View {
         List {
-            if let problem {
-                Section {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+            if let problem, teams != nil {
+                TeamProblemSection(problem: problem, retry: load)
             }
 
-            if !teams.isEmpty {
+            if let teams, !teams.isEmpty {
                 Section {
                     ForEach(teams) { team in
                         NavigationLink {
                             TeamView(store: store, team: team)
+                                .matPushedPage()
                         } label: {
                             TeamRow(team: team)
                         }
                         .accessibilityIdentifier("team")
                     }
                 } footer: {
-                    Text("Every member sees and changes the projects of a team; its tasks can be assigned to members.")
+                    Text("Every member sees the projects of a team and changes their tasks. Only the owners change the projects themselves.")
                 }
             }
         }
         .matReadableWidth()
+        .matGroupedBackground()
         .overlay {
-            if loaded && teams.isEmpty && problem == nil {
-                ContentUnavailableView {
-                    Label("No teams yet", systemImage: "person.2")
-                } description: {
-                    Text("A team shares projects with people who have an account on this MatDo.")
-                } actions: {
-                    Button("New team") { creating = true }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("newTeamFirst")
+            if let teams {
+                if teams.isEmpty && problem == nil {
+                    ContentUnavailableView {
+                        Label("No teams yet", systemImage: "person.2")
+                    } description: {
+                        Text("A team shares projects with people who have an account on this server.")
+                    } actions: {
+                        Button("New team") { creating = true }
+                            .buttonStyle(.borderedProminent)
+                            .tint(MatTheme.doRed)
+                            .accessibilityIdentifier("newTeamFirst")
+                    }
                 }
+            } else if let problem {
+                NotLoadedView(problem: problem, retry: load)
+            } else {
+                ProgressView()
             }
         }
         .navigationTitle(String(localized: "Teams"))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .page(wide: wide)) {
                 Button {
                     creating = true
                 } label: {
@@ -84,15 +115,12 @@ struct TeamsView: View {
     }
 
     private func load() async {
-        guard let api = store.api else { return }
+        problem = nil
         do {
-            teams = try await api.teams()
-            problem = nil
+            teams = try await store.teamsAPI().teams()
         } catch {
-            problem = teamProblem(error)
+            problem = ErrorText.of(error)
         }
-
-        loaded = true
     }
 }
 
@@ -118,11 +146,16 @@ struct TeamRow: View {
 /// One team (as `/Teams/Members`): its members – an owner adds people by the address of their account, changes roles and removes members –, its
 /// projects, the cleaning plan, changing and deleting it (an owner), leaving it (every member but the last owner).
 struct TeamView: View {
+    @WideLayout private var wide
     let store: ListStore
     @State var team: MatDoTeam
     @Environment(\.dismiss) private var dismiss
     @State private var members: [MatDoTeamMember] = []
+    /// The members are there; only then does an empty list mean anything.
+    @State private var loaded = false
     @State private var problem: String?
+    /// A change that did not go through.
+    @State private var refused: String?
     @State private var adding = false
     @State private var email = ""
     @State private var editing = false
@@ -136,13 +169,10 @@ struct TeamView: View {
         let projects = store.data.projects.values.filter { $0.teamId == team.id && !$0.isArchived }
             .sorted { $0.sortOrder == $1.sortOrder ? $0.name < $1.name : $0.sortOrder < $1.sortOrder }
         List {
-            if let problem {
-                Section {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("teamProblem")
-                }
+            if let refused {
+                TeamProblemSection(problem: refused)
+            } else if let problem {
+                TeamProblemSection(problem: problem, retry: load)
             }
 
             if let description = team.description, !description.isEmpty {
@@ -153,6 +183,14 @@ struct TeamView: View {
             }
 
             Section {
+                if !loaded && problem == nil {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Loading …")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 ForEach(members) { member in
                     MemberRow(member: member)
                         .swipeActions {
@@ -167,11 +205,13 @@ struct TeamView: View {
                         }
                         .contextMenu {
                             if team.isOwner {
-                                Button {
-                                    run { try await api.setTeamRole(team.id, member: member.id, owner: !member.isOwner) }
-                                } label: {
-                                    Label(member.isOwner ? String(localized: "Make member") : String(localized: "Make owner"),
-                                          systemImage: member.isOwner ? "person" : "crown")
+                                if !member.isOnlyOwner(in: members) {
+                                    Button {
+                                        run { try await $0.setTeamRole(team.id, member: member.id, owner: !member.isOwner) }
+                                    } label: {
+                                        Label(member.isOwner ? String(localized: "Make member") : String(localized: "Make owner"),
+                                              systemImage: member.isOwner ? "person" : "crown")
+                                    }
                                 }
 
                                 if !member.isMe {
@@ -180,6 +220,7 @@ struct TeamView: View {
                                     } label: {
                                         Label("Remove from the team", systemImage: "person.badge.minus")
                                     }
+                                    .tint(.red)
                                 }
                             }
                         }
@@ -198,7 +239,7 @@ struct TeamView: View {
                 Text("Members")
             } footer: {
                 if team.isOwner {
-                    Text("People are added by the address of their account on this MatDo.")
+                    Text("Members are added by the e-mail address of their account on this server.")
                 }
             }
 
@@ -206,6 +247,7 @@ struct TeamView: View {
                 ForEach(projects) { project in
                     NavigationLink {
                         ProjectTasksView(store: store, projectID: project.id)
+                            .matPushedPage()
                     } label: {
                         ProjectRow(project: project, count: store.index.open.filter { $0.projectId == project.id }.count, showTeam: false)
                     }
@@ -224,6 +266,7 @@ struct TeamView: View {
             Section {
                 NavigationLink {
                     PutzplanView(store: store, team: team)
+                        .matPushedPage()
                 } label: {
                     Label("Cleaning plan", systemImage: "arrow.triangle.2.circlepath")
                 }
@@ -233,7 +276,7 @@ struct TeamView: View {
             }
 
             Section {
-                if let me = members.first(where: \.isMe), !(me.isOwner && members.filter(\.isOwner).count == 1) {
+                if let me = members.first(where: \.isMe), !me.isOnlyOwner(in: members) {
                     Button("Leave the team", role: .destructive) { confirmLeave = true }
                 }
 
@@ -252,7 +295,7 @@ struct TeamView: View {
         .navigationTitle(team.name)
         .toolbar {
             if team.isOwner {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .page(wide: wide)) {
                     Button("Edit") { editing = true }
                         .accessibilityIdentifier("editTeam")
                 }
@@ -261,7 +304,7 @@ struct TeamView: View {
         .task { await load() }
         .refreshable { await load() }
         .alert(String(localized: "Add member"), isPresented: $adding) {
-            TextField("Address of the account", text: $email)
+            TextField("E-mail address", text: $email)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -269,19 +312,19 @@ struct TeamView: View {
                 .accessibilityIdentifier("memberEmail")
             Button("Add") {
                 let address = email.trimmingCharacters(in: .whitespaces)
-                run { try await api.addTeamMember(team.id, email: address) }
+                run { try await $0.addTeamMember(team.id, email: address) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The person needs an account on this MatDo with exactly this address.")
+            Text("The person needs an account on this server with exactly this e-mail address.")
         }
         .confirmationDialog(String(localized: "Remove “\(removing?.name ?? "")” from the team?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 if let member = removing {
                     run {
-                        try await api.removeTeamMember(team.id, member: member.id)
-                        return try await api.teamMembers(team.id)
+                        try await $0.removeTeamMember(team.id, member: member.id)
+                        return try await $0.teamMembers(team.id)
                     }
                 }
                 removing = nil
@@ -291,36 +334,15 @@ struct TeamView: View {
         }
         .confirmationDialog(String(localized: "Leave “\(team.name)”?"), isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave the team", role: .destructive) {
-                guard let me = members.first(where: \.isMe), let api = store.api else { return }
-                busy = true
-                Task {
-                    do {
-                        try await api.removeTeamMember(team.id, member: me.id)
-                        await store.sync()
-                        dismiss()
-                    } catch {
-                        problem = teamProblem(error)
-                    }
-                    busy = false
-                }
+                guard let me = members.first(where: \.isMe) else { return }
+                end { try await $0.removeTeamMember(team.id, member: me.id) }
             }
         } message: {
             Text("You no longer see its projects.")
         }
         .confirmationDialog(String(localized: "Delete “\(team.name)”?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete team", role: .destructive) {
-                guard let api = store.api else { return }
-                busy = true
-                Task {
-                    do {
-                        try await api.deleteTeam(team.id)
-                        await store.sync()
-                        dismiss()
-                    } catch {
-                        problem = teamProblem(error)
-                    }
-                    busy = false
-                }
+                end { try await $0.deleteTeam(team.id) }
             }
         } message: {
             Text("Its projects become your own projects; the other members no longer see them.")
@@ -336,30 +358,30 @@ struct TeamView: View {
         }
     }
 
-    private var api: MatDoAPI {
-        store.api ?? MatDoAPI(server: URL(string: "https://invalid")!, token: nil)
-    }
-
     private func load() async {
-        guard let api = store.api else { return }
+        problem = nil
+        refused = nil
         do {
+            let api = try store.teamsAPI()
             members = try await api.teamMembers(team.id)
+            loaded = true
             if let fresh = try await api.teams().first(where: { $0.id == team.id }) {
                 team = fresh
             }
-
-            problem = nil
         } catch {
-            problem = teamProblem(error)
+            problem = ErrorText.of(error)
         }
     }
 
     /// A change of the members: the list as MatDo answers it, then the list of tasks (assignees may have gone).
-    private func run(_ work: @escaping () async throws -> [MatDoTeamMember]) {
+    private func run(_ work: @escaping (MatDoAPI) async throws -> [MatDoTeamMember]) {
         busy = true
+        refused = nil
         Task {
             do {
-                members = try await work()
+                let api = try store.teamsAPI()
+                members = try await work(api)
+                loaded = true
                 problem = nil
                 if let fresh = try? await api.teams().first(where: { $0.id == team.id }) {
                     team = fresh
@@ -367,7 +389,24 @@ struct TeamView: View {
 
                 await store.sync()
             } catch {
-                problem = teamProblem(error)
+                refused = ErrorText.of(error)
+            }
+
+            busy = false
+        }
+    }
+
+    /// Leaving and deleting: the page goes once MatDo has done it.
+    private func end(_ work: @escaping (MatDoAPI) async throws -> Void) {
+        busy = true
+        refused = nil
+        Task {
+            do {
+                try await work(store.teamsAPI())
+                await store.sync()
+                dismiss()
+            } catch {
+                refused = ErrorText.of(error)
             }
 
             busy = false
@@ -426,15 +465,22 @@ struct TeamEditor: View {
     @State private var color = "#d03d33"
     @State private var problem: String?
     @State private var busy = false
+    /// The team as it was when the editor opened: what differs from it was changed here.
+    @State private var original: MatDoTeam?
 
     var body: some View {
+        let nameExcess = Limits.excess(name, Limits.name, changedFrom: original?.name)
+        let descriptionExcess = Limits.excess(description, Limits.teamDescription, changedFrom: original?.description)
         NavigationStack {
             Form {
                 Section {
                     TextField("Name", text: $name)
                         .accessibilityIdentifier("teamName")
+                    TooLongHint(excess: nameExcess)
                     TextField("Description", text: $description, axis: .vertical)
                         .lineLimit(1...4)
+                        .accessibilityIdentifier("teamDescription")
+                    TooLongHint(excess: descriptionExcess)
                 }
 
                 Section("Colour") {
@@ -444,7 +490,7 @@ struct TeamEditor: View {
                 if let problem {
                     Section {
                         Text(problem)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(MatTheme.errorText)
                     }
                 }
             }
@@ -458,12 +504,13 @@ struct TeamEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || busy)
+                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || nameExcess > 0 || descriptionExcess > 0 || busy)
                         .accessibilityIdentifier("saveTeam")
                 }
             }
             .onAppear {
-                if let team {
+                if let team, original == nil {
+                    original = team
                     name = team.name
                     description = team.description ?? ""
                     color = team.color
@@ -471,18 +518,26 @@ struct TeamEditor: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 
     private func save() {
-        guard let api = store.api else { return }
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = name.withoutNulls.trimmingCharacters(in: .whitespaces)
+        let text = description.withoutNulls.trimmingCharacters(in: .whitespacesAndNewlines)
+        let changes = original?.changes(name: trimmed, description: text, color: color)
+        if changes?.isEmpty == true {
+            dismiss()
+            return
+        }
+
         busy = true
+        problem = nil
         Task {
             do {
+                let api = try store.teamsAPI()
                 let result: MatDoTeam?
-                if let team {
-                    result = try await api.updateTeam(team.id, name: trimmed, description: text.isEmpty ? nil : text, color: color)
+                if let original, let changes {
+                    result = try await api.updateTeam(original.id, changes)
                 } else {
                     result = try await api.createTeam(name: trimmed, description: text.isEmpty ? nil : text, color: color)
                 }
@@ -490,7 +545,7 @@ struct TeamEditor: View {
                 saved(result)
                 dismiss()
             } catch {
-                problem = teamProblem(error)
+                problem = ErrorText.of(error)
             }
 
             busy = false
@@ -501,30 +556,42 @@ struct TeamEditor: View {
 /// The cleaning plan of a team ("Putzplan", as `/Teams/Putzplan`): a week, person by person, of the repeating tasks that go round – whose turn it is,
 /// the check-off of the one due now, what was done already (and by whom); the weeks ahead are a preview of the rotation.
 struct PutzplanView: View {
+    @Environment(\.today) private var today
     let store: ListStore
     let team: MatDoTeam
-    @State private var week: LocalDate?
-    @State private var plan: TeamPlan?
+    /// The Monday chosen with the arrows; nil = this week.
+    @State private var chosen: LocalDate?
+    @State private var answer: (week: LocalDate, plan: TeamPlan)?
     @State private var problem: String?
 
+    private var week: LocalDate { chosen ?? today.monday }
+    /// The plan of the week shown; what MatDo said about another one is not shown under it.
+    private var plan: TeamPlan? { answer?.week == week ? answer?.plan : nil }
+
     var body: some View {
-        let monday = Self.monday(of: LocalDate.today())
+        let plan = plan
         List {
             Section {
                 HStack {
                     Button {
-                        move(-7)
+                        show(week.adding(days: -7))
                     } label: {
                         Image(systemName: "chevron.left")
+                            .hitArea(height: 40)
                     }
-                    .accessibilityLabel(String(localized: "Week before"))
+                    .accessibilityLabel(String(localized: "Previous week"))
                     Spacer()
                     VStack(spacing: 2) {
-                        Text(plan.map { DayText.format($0.weekStart, "d MMM") + " – " + DayText.withYear($0.weekEnd) } ?? " ")
+                        Text(DayText.format(week, "d MMM") + " – " + DayText.withYear(week.adding(days: 6)))
                             .font(.headline)
-                        if let start = plan?.weekStart, start != monday {
-                            Button("This week") { week = nil; reload() }
-                                .font(.caption)
+                        if week != today.monday {
+                            Button {
+                                show(nil)
+                            } label: {
+                                Text("This week")
+                                    .hitArea(height: 16)
+                            }
+                            .font(.caption)
                         } else {
                             Text("This week")
                                 .font(.caption)
@@ -533,24 +600,21 @@ struct PutzplanView: View {
                     }
                     Spacer()
                     Button {
-                        move(7)
+                        show(week.adding(days: 7))
                     } label: {
                         Image(systemName: "chevron.right")
+                            .hitArea(height: 40)
                     }
-                    .accessibilityLabel(String(localized: "Week after"))
+                    .accessibilityLabel(String(localized: "Next week"))
                 }
                 .buttonStyle(.borderless)
             }
 
-            if let problem {
-                Section {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+            if let problem, plan != nil {
+                TeamProblemSection(problem: problem, retry: load)
             }
 
-            if let plan {
+            if let plan, plan.anyPlan {
                 ForEach(plan.members) { member in
                     let entries = plan.entries(of: member)
                     Section {
@@ -578,31 +642,31 @@ struct PutzplanView: View {
         }
         .matReadableWidth()
         .overlay {
-            if let plan, !plan.anyPlan {
-                ContentUnavailableView {
-                    Label("No cleaning plan yet", systemImage: "arrow.triangle.2.circlepath")
-                } description: {
-                    Text("Give a repeating task of a team project the people who take turns – on the page of the task, under “Takes turns”.")
+            if let plan {
+                if !plan.anyPlan {
+                    ContentUnavailableView {
+                        Label("No cleaning plan yet", systemImage: "arrow.triangle.2.circlepath")
+                    } description: {
+                        Text("Open a repeating task of a team project and choose under “Takes turns” who takes part.")
+                    }
                 }
+            } else if let problem {
+                NotLoadedView(problem: problem, retry: load)
+            } else {
+                ProgressView()
             }
         }
         .navigationTitle(String(localized: "Cleaning plan"))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task(id: week) { await load() }
         .refreshable { await load() }
     }
 
-    static func monday(of day: LocalDate) -> LocalDate {
-        day.adding(days: -((day.weekday + 6) % 7))
-    }
 
-    private func move(_ days: Int) {
-        week = (plan?.weekStart ?? Self.monday(of: LocalDate.today())).adding(days: days)
-        reload()
-    }
-
-    private func reload() {
-        Task { await load() }
+    /// The week is loaded by the `task` of the page, which drops the one before that is still under way.
+    private func show(_ monday: LocalDate?) {
+        chosen = monday
+        problem = nil
     }
 
     private func reloadAfterCheck() {
@@ -613,12 +677,13 @@ struct PutzplanView: View {
     }
 
     private func load() async {
-        guard let api = store.api else { return }
+        let asked = week
+        problem = nil
         do {
-            plan = try await api.plan(team: team.id, from: week)
-            problem = nil
+            let plan = try await store.teamsAPI().plan(team: team.id, from: asked)
+            if asked == week { answer = (asked, plan) }
         } catch {
-            problem = teamProblem(error)
+            if asked == week { problem = ErrorText.of(error) }
         }
     }
 }
@@ -628,19 +693,20 @@ private struct PlanRow: View {
     let store: ListStore
     let entry: TeamPlan.Entry
     let checked: () -> Void
+    @State private var check = TaskCheck()
 
     var body: some View {
+        let turn = entry.turn(in: store)
         HStack(spacing: 12) {
-            if entry.done {
+            if turn == .done {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .font(.title3)
-            } else if entry.isNext {
+            } else if turn == .open {
                 Button {
-                    store.complete(entry.taskId)
-                    checked()
+                    check.complete(entry.taskId, shown: entry.date, in: store, then: checked)
                 } label: {
-                    CheckCircle(priority: store.data.tasks[entry.taskId]?.priority ?? 4, done: false)
+                    CheckCircle(priority: store.task(entry.taskId)?.priority ?? 4, done: check.isRunning)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Complete"))
@@ -653,8 +719,8 @@ private struct PlanRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.content)
-                    .strikethrough(entry.done)
-                    .foregroundStyle(entry.done ? .secondary : .primary)
+                    .strikethrough(turn == .done)
+                    .foregroundStyle(turn == .done ? .secondary : .primary)
                 HStack(spacing: 6) {
                     Text(DayText.format(entry.date, "EEE d MMM"))
                     Text(entry.projectName)
@@ -668,59 +734,74 @@ private struct PlanRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            if store.data.tasks[entry.taskId] != nil {
-                openTask(entry.taskId)
+            if isThere { openTask(entry.taskId) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isThere ? .isButton : [])
+        .accessibilityAction { if isThere { openTask(entry.taskId) } }
+        .accessibilityActions {
+            if turn == .open {
+                Button("Complete") { check.complete(entry.taskId, shown: entry.date, in: store, then: checked) }
             }
         }
     }
+
+    /// The task is in this list, too: the plan comes from MatDo itself.
+    private var isThere: Bool { store.task(entry.taskId) != nil }
 }
 
 /// The people a repeating task of a team project goes round in turn (the rotation, "Putzplan"): the members chosen, in order – moved by dragging.
 struct RotationPicker: View {
     let members: [(id: String, name: String)]
     @Binding var chosen: [String]
+    @Environment(\.isTaskColumn) private var inColumn
 
     var body: some View {
         List {
-            Section {
-                ForEach(chosen, id: \.self) { id in
-                    HStack {
-                        Text("\((chosen.firstIndex(of: id) ?? 0) + 1).")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Text(members.first { $0.id == id }?.name ?? id)
-                        Spacer()
-                        Button {
-                            chosen.removeAll { $0 == id }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(.red)
+            Group {
+                Section {
+                    ForEach(chosen, id: \.self) { id in
+                        HStack {
+                            Text("\((chosen.firstIndex(of: id) ?? 0) + 1).")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            Text(members.first { $0.id == id }?.name ?? id)
+                            Spacer()
+                            Button {
+                                chosen.removeAll { $0 == id }
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(.red)
+                                    .hitArea(height: 22)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Remove"))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "Remove"))
                     }
+                    .onMove { from, to in chosen.move(fromOffsets: from, toOffset: to) }
+                } header: {
+                    Text("In turn")
+                } footer: {
+                    Text("Each check-off hands the task to the next person; after the last one it starts again.")
                 }
-                .onMove { from, to in chosen.move(fromOffsets: from, toOffset: to) }
-            } header: {
-                Text("In turn")
-            } footer: {
-                Text("Each check-off hands the task to the next person; after the last one it starts again.")
-            }
 
-            let others = members.filter { !chosen.contains($0.id) }
-            if !others.isEmpty {
-                Section("Members") {
-                    ForEach(others, id: \.id) { member in
-                        Button {
-                            chosen.append(member.id)
-                        } label: {
-                            Label(member.name, systemImage: "plus.circle")
+                let others = members.filter { !chosen.contains($0.id) }
+                if !others.isEmpty {
+                    Section("Members") {
+                        ForEach(others, id: \.id) { member in
+                            Button {
+                                chosen.append(member.id)
+                            } label: {
+                                Label(member.name, systemImage: "plus.circle")
+                            }
                         }
                     }
                 }
             }
+            .listRowBackground(inColumn ? Color(.secondarySystemGroupedBackground) : nil)
         }
         .matReadableWidth()
+        .matGroupedBackground()
         .environment(\.editMode, .constant(.active))
         .navigationTitle(String(localized: "Takes turns"))
     }

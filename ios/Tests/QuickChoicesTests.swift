@@ -40,6 +40,36 @@ final class QuickChoicesTests: XCTestCase {
         XCTAssertEqual(choices.forNext, QuickChoices(projectId: "2", sectionId: "20"), "the next one goes into the same project")
     }
 
+    /// Another device deletes a project, a section or a label while the quick add is open.
+    func testAChoiceThatIsGoneFromTheListIsDropped() {
+        var data = ListData()
+        var work = DoProject.new(name: "Arbeit", color: "#246fe0", sortOrder: 1, by: "t")
+        work.sections = [DoSection(id: "20", name: "Planung", sortOrder: 0)]
+        let phone = DoLabel.new(name: "telefon", sortOrder: 0, by: "t")
+        data.projects[work.id] = work
+        data.labels[phone.id] = phone
+        let choices = QuickChoices(priority: 1, labelIds: [phone.id, "gone"], projectId: work.id, sectionId: "20")
+        XCTAssertEqual(choices.known(in: data), QuickChoices(priority: 1, labelIds: [phone.id], projectId: work.id, sectionId: "20"))
+        XCTAssertEqual(QuickChoices(priority: 1, projectId: work.id, sectionId: "gone").known(in: data), QuickChoices(priority: 1, projectId: work.id))
+        XCTAssertEqual(QuickChoices(priority: 1, projectId: "gone", sectionId: "20").known(in: data), QuickChoices(priority: 1))
+    }
+
+    /// A reminder that is tapped closes the quick add: the next one of that list begins with what was typed.
+    @MainActor func testWhatWasTypedIsKeptPerList() {
+        let keeper = QuickKeeper()
+        let typed = QuickTyped(text: "Kartons holen", choices: QuickChoices(priority: 1, description: "im Keller"))
+        keeper.keep(typed, in: "a")
+        XCTAssertEqual(keeper.typed(in: "a"), typed)
+        XCTAssertEqual(keeper.typed(in: "b"), QuickTyped(), "its projects and labels are those of its list")
+        keeper.forget(in: "a")
+        XCTAssertEqual(keeper.typed(in: "a"), QuickTyped())
+
+        keeper.keep(typed, in: "a")
+        keeper.keep(QuickTyped(text: " ", choices: QuickChoices(priority: 1)), in: "a")
+        XCTAssertEqual(keeper.typed(in: "a"), QuickTyped(), "added, or taken out again: only a pick is left")
+        XCTAssertFalse(QuickTyped(choices: QuickChoices(description: "im Keller")).isEmpty)
+    }
+
     func testSuggestionsForTheWordBeingTyped() {
         let projects = ["Arbeit", "Haus und Garten", "Ärzte"]
         let labels = ["telefon", "einkauf"]
@@ -117,5 +147,41 @@ final class QuickChoicesStoreTests: XCTestCase {
         XCTAssertEqual(server.sectionId, "20")
         XCTAssertEqual(server.description, "Zahlen vom Oktober")
         XCTAssertEqual(store.pending, 0)
+    }
+
+    /// The page of a project, a link of a widget: they may be older than the list. A task in a project that is gone would be on no page.
+    func testAPlaceThatIsGoneIsNotTaken() async throws {
+        let home = ListStore(connection: Connection(id: "quick-local", kind: .local, name: "Mein iPhone", server: "", accountName: nil), folder: nil, token: { nil })
+        home.today = { LocalDate(2026, 10, 19)! }
+        let gone = QuickDefaults(projectId: "gone", sectionId: "gone", parentId: "gone", labelIds: ["gone"])
+        let made = try XCTUnwrap(home.quickAdd("Blumen gießen", defaults: gone).flatMap { home.task($0) })
+        XCTAssertEqual(made.projectId, home.data.inbox?.id)
+        XCTAssertNil(made.sectionId)
+        XCTAssertNil(made.parentId)
+        XCTAssertEqual(made.labels, [])
+
+        // deleted in MatDo while its page is open here
+        let store = store()
+        await store.sync()
+        matdo.deleteProject("2")
+        await store.sync()
+        matdo.resetCalls()
+        store.quickAdd("Bericht schreiben", defaults: QuickDefaults(projectId: "2", sectionId: "20"))
+        await store.sync()
+        XCTAssertEqual(matdo.tasks(called: "Bericht schreiben").first?.projectId, "1", "the inbox")
+        XCTAssertEqual(matdo.count("POST tasks"), 1, "and MatDo had nothing to refuse")
+        XCTAssertNil(store.message)
+    }
+
+    /// "Add sub-task" on the page of a task that was moved since.
+    func testASubTaskGoesWhereItsParentIsNow() throws {
+        let home = ListStore(connection: Connection(id: "quick-local", kind: .local, name: "Mein iPhone", server: "", accountName: nil), folder: nil, token: { nil })
+        let garden = home.addProject(name: "Garten", color: "#299438")
+        let parent = try XCTUnwrap(home.quickAdd("Beet anlegen"))
+        home.update(parent, ["projectId": .string(garden)])
+        let page = QuickDefaults(projectId: home.data.inbox?.id, parentId: parent)
+        let child = try XCTUnwrap(home.quickAdd("Erde kaufen", defaults: page).flatMap { home.task($0) })
+        XCTAssertEqual(child.parentId, parent)
+        XCTAssertEqual(child.projectId, garden)
     }
 }

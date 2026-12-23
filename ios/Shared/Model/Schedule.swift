@@ -107,3 +107,88 @@ enum Schedule {
         return changes
     }
 }
+
+/// The repetition as the page "Repeat" edits it: never, one of MatDo's presets for the date, or a rule of one's own in its parts. What is read from a task
+/// stays as it is until the person changes something – the same rule written another way would count as chosen anew and move the date (`Schedule.resolve`).
+struct RepeatChoice: Equatable {
+    /// The parts of a rule of one's own.
+    struct Parts: Equatable {
+        var every = 1
+        /// `d`, `w`, `m` or `y`.
+        var unit: Character = "w"
+        /// The weekdays of a weekly rule (1 = Monday); none: the one of the date.
+        var days: Set<Int> = []
+        /// The day of a monthly rule as MatDo writes it (`15`, `L`, `1x1`); empty: the one of the date.
+        var monthPart = ""
+        var fromDone = false
+        var until: LocalDate?
+
+        init() {}
+
+        init?(_ rule: String?) {
+            guard let r = Recurrence.parse(rule) else { return nil }
+            every = r.every
+            unit = r.kind == "x" ? "w" : r.kind
+            days = r.kind == "x" ? [1, 2, 3, 4, 5] : Set(r.days)
+            if r.kind == "m" {
+                monthPart = r.lastDay ? "L" : r.nth.map { "\($0 == -1 ? "L" : String($0))x\(r.nthDay ?? 1)" } ?? r.monthDay.map(String.init) ?? ""
+            }
+
+            fromDone = r.fromDone
+            until = r.until
+        }
+
+        /// The rule they make.
+        var rule: String? {
+            var r = Recurrence.Rule(kind: unit, every: every)
+            if unit == "w" {
+                r.days = days.sorted()
+            }
+
+            if unit == "m" && !monthPart.isEmpty {
+                guard let parsed = Recurrence.parse("m:\(every):\(monthPart)") else { return nil }
+                r = parsed
+            }
+
+            r.fromDone = fromDone
+            r.until = until
+            return Recurrence.isValid(r.description) ? r.description : nil
+        }
+    }
+
+    let presets: [String]
+    /// The rule chosen; nil: never.
+    private(set) var rule: String?
+    private(set) var isOwn: Bool
+    private(set) var parts: Parts
+
+    init(_ rule: String?, due: LocalDate) {
+        presets = Recurrence.presets(due)
+        self.rule = rule
+        let parts = Parts(rule)
+        self.parts = parts ?? Parts()
+        isOwn = parts != nil && !presets.contains(rule ?? "")
+    }
+
+    /// Never, or a preset.
+    mutating func choose(_ preset: String?) {
+        isOwn = false
+        rule = preset
+    }
+
+    /// The switch "Own rule": what stands below it counts at once. Switched off, a rule that is none of the presets goes – nothing on the page would show it
+    /// any more.
+    mutating func setOwn(_ on: Bool) {
+        isOwn = on
+        if on {
+            rule = parts.rule ?? rule
+        } else if let own = rule, !presets.contains(own) {
+            rule = nil
+        }
+    }
+
+    mutating func change(_ parts: Parts) {
+        self.parts = parts
+        rule = parts.rule ?? rule
+    }
+}

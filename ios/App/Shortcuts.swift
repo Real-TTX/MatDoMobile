@@ -57,6 +57,7 @@ enum SpotlightTasks {
     static let limit = 1000
 
     static func update() {
+        guard AppModel.shared.isLoaded else { return }
         MatDoShortcuts.updateAppShortcutParameters()
         guard #available(iOS 18.0, *) else { return }
         let lists = IntentLists.live

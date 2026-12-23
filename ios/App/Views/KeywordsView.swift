@@ -16,31 +16,44 @@ extension KeywordKind {
 
     var example: String {
         switch self {
-        case .project: return String(localized: "“Projekt EIMER” = #EIMER")
-        case .label: return String(localized: "“Label Einkauf” = @Einkauf")
-        case .priority: return String(localized: "“Priorität 1” or “Priorität hoch” = p1")
-        case .section: return String(localized: "“Abschnitt Planung” = /Planung")
-        case .deadline: return String(localized: "“Frist Freitag” = {Freitag}")
+        case .project: return String(localized: "“Project GARDEN” = #GARDEN")
+        case .label: return String(localized: "“Label shopping” = @shopping")
+        case .priority: return String(localized: "“Priority 1” or “Priority high” = p1")
+        case .section: return String(localized: "“Abschnitt planning” = /planning")
+        case .deadline: return String(localized: "“Deadline Friday” = {Friday}")
         case .description: return String(localized: "“Beschreibung …” – the rest is the description")
         }
     }
 }
 
 /// The keywords of a list (MatDo's Einstellungen › Schlüsselwörter): words the quick add reads as a kind, e.g. "Projekt EIMER". A list on this iPhone
-/// changes them here (with the sync of MatCloud: those of the account, ThixDo reads them too); a MatDo list shows MatDo's – they are changed in its
+/// changes them here (synced with MatCloud: those of the account, MatDo on a computer reads them too); a MatDo list shows MatDo's – they are changed in its
 /// web. "Try it" reads a line with them.
 struct KeywordsView: View {
     let store: ListStore
     @Environment(\.openURL) private var openURL
-    @State private var words: [KeywordKind: [String]] = [:]
     @State private var adding: [KeywordKind: String] = [:]
     @State private var trial = ""
+    @State private var doomed: Doomed?
+
+    /// The word a swipe is about to take away, with the question before it.
+    private struct Doomed {
+        let kind: KeywordKind
+        let word: String
+    }
 
     var body: some View {
+        // read from the list every time: the sync may bring a word while the page is open
+        let words = store.data.settings?.keywords ?? [:]
         let editable = store.keepsRecords
+        let ready = store.canChangeKeywords
         Form {
+            if editable && !ready {
+                StatusSections(store: store)
+            }
+
             Section {
-                TextField("Try it, e.g. Projekt Haus Fenster putzen morgen", text: $trial, axis: .vertical)
+                TextField("E.g. Project Home clean the windows", text: $trial, axis: .vertical)
                     .accessibilityIdentifier("tryKeywords")
                 if !trial.trimmingCharacters(in: .whitespaces).isEmpty {
                     let result = store.localParse(trial)
@@ -60,11 +73,14 @@ struct KeywordsView: View {
                 Section {
                     ForEach(words[kind] ?? [], id: \.self) { word in
                         Text(word)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if ready {
+                                    // without the role: with it the list takes the row away before the question is answered
+                                    Button { doomed = Doomed(kind: kind, word: word) } label: { Label("Delete", systemImage: "trash") }
+                                        .tint(.red)
+                                }
+                            }
                     }
-                    .onDelete(perform: editable ? { offsets in
-                        words[kind, default: []].remove(atOffsets: offsets)
-                        store.setKeywords(words)
-                    } : nil)
 
                     if editable {
                         HStack {
@@ -73,6 +89,7 @@ struct KeywordsView: View {
                             Button("Add") { add(kind) }
                                 .disabled((adding[kind] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
                         }
+                        .disabled(!ready)
                     }
                 } header: {
                     Text(kind.title)
@@ -95,15 +112,19 @@ struct KeywordsView: View {
         }
         .matReadableWidth()
         .navigationTitle(String(localized: "Keywords"))
-        .onAppear { words = store.data.settings?.keywords ?? [:] }
+        .confirmationDialog(String(localized: "Delete the keyword “\(doomed?.word ?? "")”?"),
+                            isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
+                            titleVisibility: .visible, presenting: doomed) { doomed in
+            Button("Delete", role: .destructive) {
+                store.removeKeyword(doomed.word, doomed.kind)
+            }
+        }
     }
 
     private func add(_ kind: KeywordKind) {
-        let word = (adding[kind] ?? "").trimmingCharacters(in: .whitespaces)
-        guard !word.isEmpty, !(words[kind] ?? []).contains(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) else { return }
-        words[kind, default: []].append(word)
-        adding[kind] = ""
-        store.setKeywords(words)
+        if store.addKeyword(adding[kind] ?? "", kind) {
+            adding[kind] = ""
+        }
     }
 
     private func describe(_ result: ParseResult) -> String {
@@ -117,7 +138,7 @@ struct KeywordsView: View {
         }
 
         if let deadline = result.deadline { parts.append("{" + DayText.short(deadline) + "}") }
-        if let description = result.description { parts.append("“" + description + "”") }
+        if let description = result.description { parts.append(String(localized: "“\(description)”")) }
         return parts.isEmpty ? String(localized: "Nothing recognised") : parts.joined(separator: " · ")
     }
 }

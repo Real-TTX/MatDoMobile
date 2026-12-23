@@ -8,13 +8,13 @@ import SwiftUI
 /// repetition (`Schedule.moved`) – and no day is marked as the current one.
 struct ScheduleSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.today) private var today
     /// The title of the task (the swipe and the menu; the page of a task shows its own) – or what the tasks are.
     let title: String?
     let original: DueValue
     let many: Bool
     let onDone: (DueValue) -> Void
     @State private var value: DueValue
-    private let today = LocalDate.today()
 
     init(title: String? = nil, value: DueValue, many: Bool = false, onDone: @escaping (DueValue) -> Void) {
         self.title = title
@@ -37,7 +37,7 @@ struct ScheduleSheet: View {
                     } label: {
                         HStack {
                             Label("No date", systemImage: "calendar.badge.minus")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(MatTheme.errorText)
                             Spacer()
                             if value.date == nil && !many {
                                 Image(systemName: "checkmark")
@@ -176,18 +176,18 @@ extension EnvironmentValues {
 /// Presents the schedule sheet and the question before a delete for the rows inside (the tabs; the sub-tasks on the page of a task).
 struct TaskActionsHost: ViewModifier {
     let store: ListStore
-    @State private var scheduling: String?
+    /// The task as it was when its sheet opened: what the person changes is counted from that. "Done" without a change sends nothing then – a repeating task that
+    /// somebody checked off meanwhile stays on its next day.
+    @State private var scheduling: DoTask?
     @State private var deleting: String?
 
     func body(content: Content) -> some View {
-        let doomed = deleting.flatMap { store.data.tasks[$0] }
+        let doomed = deleting.flatMap(store.task)
         content
-            .environment(\.taskActions, TaskActions(schedule: { scheduling = $0 }, delete: { deleting = $0 }))
-            .sheet(item: Binding(get: { scheduling.map(TaskIDBox.init) }, set: { scheduling = $0?.id })) { box in
-                if let task = store.data.tasks[box.id] {
-                    ScheduleSheet(title: task.content, value: DueValue(task)) { value in
-                        store.schedule(box.id, value)
-                    }
+            .environment(\.taskActions, TaskActions(schedule: { scheduling = store.task($0) }, delete: { deleting = $0 }))
+            .sheet(item: $scheduling) { task in
+                ScheduleSheet(title: task.content, value: DueValue(task)) { value in
+                    store.update(task.id, Schedule.changes(task, to: value))
                 }
             }
             .confirmationDialog(doomed.map { String(localized: "Delete “\($0.content)”?") } ?? "",
@@ -203,9 +203,26 @@ struct TaskActionsHost: ViewModifier {
                     Text("Its sub-tasks go with it.")
                 }
             }
+            .closedByRoute {
+                scheduling = nil
+                deleting = nil
+            }
     }
 }
 
-private struct TaskIDBox: Identifiable {
-    let id: String
+extension View {
+    /// What a page shows above itself makes room when a reminder, a widget or Siri leads somewhere else (`AppModel.route`): iOS shows one sheet at a time, and
+    /// the page asked for would stay hidden behind this one. Only for what holds nothing typed.
+    func closedByRoute(_ close: @escaping () -> Void) -> some View {
+        modifier(ClosedByRoute(close: close))
+    }
+}
+
+private struct ClosedByRoute: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let close: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model.routes) { close() }
+    }
 }

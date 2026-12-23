@@ -68,6 +68,14 @@ struct TaskFilter: Identifiable, Hashable {
         return list
     }
 
+    /// The same filter with the ids the list has now (a label or a project made a moment ago gets MatDo's number).
+    func renumbered(_ current: (String) -> String) -> TaskFilter {
+        var out = self
+        out.labelID = labelID.map(current)
+        out.projectID = projectID.map(current)
+        return out
+    }
+
     @MainActor
     func matches(_ task: DoTask, store: ListStore, today: LocalDate) -> Bool {
         if let priority, task.priority != priority { return false }
@@ -118,11 +126,12 @@ enum TaskSort: String, CaseIterable, Identifiable {
     func sorted(_ tasks: [DoTask], descending: Bool) -> [DoTask] {
         let list: [DoTask]
         switch self {
-        case .manual: list = tasks.sorted(by: ListIndex.order)
-        case .due: list = tasks.sorted(by: ListIndex.byDue)
-        case .priority: list = tasks.sorted { $0.priority == $1.priority ? ListIndex.byDue($0, $1) : $0.priority < $1.priority }
+        case .manual: list = ListIndex.inOrder(tasks)
+        case .due: list = ListIndex.inDueOrder(tasks)
+        case .priority: list = ListIndex.inDueOrder(tasks).sorted { $0.priority < $1.priority }
         case .name: list = tasks.sorted { $0.content.localizedStandardCompare($1.content) == .orderedAscending }
-        case .created: list = tasks.sorted { ($0.createdAt ?? .distantPast, $0.id) < ($1.createdAt ?? .distantPast, $1.id) }
+        case .created:
+            list = tasks.map { (made: $0.createdAt ?? .distantPast, task: $0) }.sorted { ($0.made, $0.task.id) < ($1.made, $1.task.id) }.map(\.task)
         }
 
         return descending ? list.reversed() : list
@@ -132,6 +141,8 @@ enum TaskSort: String, CaseIterable, Identifiable {
 /// Suche: a text and the filters of MatDo's filter page (priority, date, label, project, assigned – a MatDo list with team projects –, completed) and its
 /// order; with nothing set, the presets.
 struct SearchView: View {
+    @Environment(\.today) private var today
+    @WideLayout private var wide
     let store: ListStore
     @State private var filter = TaskFilter(id: "search", title: "", icon: "magnifyingglass")
     @State private var showCompleted = false
@@ -139,11 +150,12 @@ struct SearchView: View {
     @AppStorage("search.descending") private var descending = false
 
     var body: some View {
-        let today = LocalDate.today()
-        let active = filter.isActive
+        let active = filter.isActive || showCompleted
         let pool = showCompleted ? Array(store.data.tasks.values) : store.index.open
         let results = active ? sort.sorted(pool.filter { filter.matches($0, store: store, today: today) }, descending: descending) : []
         List {
+            StatusSections(store: store)
+
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -203,10 +215,12 @@ struct SearchView: View {
                         .toggleStyle(.button)
                         .buttonBorderShape(.capsule)
                         .font(.subheadline)
+                        .accessibilityIdentifier("filterCompleted")
                     }
-                    .padding(.vertical, 2)
+                    // a scroll view takes no tap outside of it: the room of the row is in it
+                    .padding(.vertical, 6)
                 }
-                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
             }
 
             if active {
@@ -220,6 +234,7 @@ struct SearchView: View {
                     ForEach(TaskFilter.presets(for: store)) { preset in
                         NavigationLink {
                             FilterResultView(store: store, filter: preset)
+                                .matPushedPage()
                         } label: {
                             Label(preset.title, systemImage: preset.icon)
                         }
@@ -227,16 +242,20 @@ struct SearchView: View {
 
                     NavigationLink {
                         CompletedView(store: store)
+                            .matPushedPage()
                     } label: {
                         Label("Completed", systemImage: "checkmark.circle")
                     }
                 }
             }
         }
+        .onChange(of: filter.renumbered(store.currentID)) { _, current in
+            if current != filter { filter = current }
+        }
         .searchable(text: $filter.text, prompt: Text("Tasks, labels, comments"))
         .navigationTitle(String(localized: "Search"))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .page(wide: wide)) {
                 SortMenu(sort: $sort, descending: $descending)
             }
         }
@@ -286,11 +305,13 @@ struct Chip: View {
         .padding(.vertical, 6)
         .background(Capsule().fill(on ? AnyShapeStyle(MatTheme.doRed.opacity(0.15)) : AnyShapeStyle(.quaternary)))
         .foregroundStyle(on ? MatTheme.doRedText : .primary)
+        .hitArea(height: 32, minWidth: 0)
     }
 }
 
 /// The tasks of a preset filter.
 struct FilterResultView: View {
+    @Environment(\.today) private var today
     let store: ListStore
     let filter: TaskFilter
     @AppStorage private var view: ViewOptions
@@ -303,10 +324,9 @@ struct FilterResultView: View {
     }
 
     var body: some View {
-        let today = LocalDate.today()
         let tasks = view.sorted(store.index.open.filter { filter.matches($0, store: store, today: today) })
         TaskListPage(store: store, title: filter.title, defaults: QuickDefaults(), isEmpty: tasks.isEmpty && !view.showCompleted,
-                     emptyTitle: String(localized: "No tasks"), view: $view, standardView: Self.standard) {
+                     emptyTitle: String(localized: "No tasks"), offersTask: false, view: $view, standardView: Self.standard) {
             Section {
                 ForEach(tasks) { TaskRow(store: store, task: $0) }
             }

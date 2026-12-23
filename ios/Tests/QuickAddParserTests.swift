@@ -24,6 +24,25 @@ final class QuickAddParserTests: XCTestCase {
 
     private func d(_ y: Int, _ m: Int, _ day: Int) -> LocalDate { LocalDate(y, m, day)! }
 
+    /// Only here, not a case of MatDo's: a character of a keyword can be several scalars of which one means something to a pattern – "*" and what makes it a key
+    /// cap, "(" with an accent. The keyword is stored and synced, so a crash would come back with every quick add.
+    func testAKeywordMayBeAnyCharacter() {
+        let star = "*\u{FE0F}\u{20E3}"
+        for word in [star, "(\u{0301}", "+\u{0301}", "[\u{0301}", "\\\u{0301}", "a.b(c", "[", "*", "\u{1F4C1}"] {
+            var context = Self.ctx()
+            for kind in KeywordKind.allCases { context.keywords[kind] = nil }
+            context.keywords[.project] = [word]
+            let result = p("Angebot schreiben \(word) Arbeit", context)
+            XCTAssertEqual(result.project, "Arbeit", word)
+            XCTAssertEqual(result.title, "Angebot schreiben", word)
+            // the other kinds have patterns of their own
+            for kind in KeywordKind.allCases {
+                context.keywords = [kind: [word]]
+                XCTAssertFalse(p("Angebot schreiben \(word) wichtig", context).title.isEmpty, "\(word) \(kind)")
+            }
+        }
+    }
+
     func testPlainTextIsTheTitle() {
         let r = p("Milch kaufen")
         XCTAssertEqual(r.title, "Milch kaufen")

@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a project is shown (ThixDo `docs/FORMAT.md` › Project, the field `view`; MatDo `Project.View`): the list, the board (Kanban: a column per
+/// How a project is shown (MatDoDesktop `docs/FORMAT.md` › Project, the field `view`; MatDo `Project.View`): the list, the board (Kanban: a column per
 /// section) or the calendar. The project's, not this iPhone's – every device and every member of a MatDo team sees the same; a view of a newer
 /// client stays in the record and shows as the list here.
 enum ProjectLayout: String, CaseIterable, Identifiable, Sendable {

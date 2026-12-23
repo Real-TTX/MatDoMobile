@@ -126,13 +126,27 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
     private var revision: Int64 = 0
     private var waiters: [(since: Int64, reply: @Sendable (FakeReply) -> Void)] = []
     var tokens: Set<String> = ["demo", "tok"]
+    /// The tokens that signed out (`devices/logout`), one entry per call.
+    private(set) var signedOut: [String] = []
+    /// Whose cloud it is: the name shown and the id (nil: a cloud of before that does not say it).
+    var person: (name: String, id: Int64?) = ("Anna", nil)
     /// Requests fail as without a network.
     var offline = false
     /// The pushes it got (tests).
     private(set) var pushes: [[SyncItem]] = []
     var app = "do"
+    /// How long the person takes in the browser to allow the device, once a sign-in has begun (seconds).
+    var allowsAfter: Double = 0
+    private var linkedAt = Date()
     /// Runs once right before the next push is applied.
     var beforePush: (@Sendable () -> Void)?
+    /// What every push gets instead of being applied (507: the account is full).
+    var pushRefusal: FakeReply?
+    /// How often somebody asked to be told of a change (tests).
+    private(set) var waits = 0
+
+    /// The highest revision there is, as the real one counts it: lower than before when the data was deleted or an older backup is back.
+    private var highest: Int64 { items.values.map(\.revision).max() ?? 0 }
 
     func handle(_ request: URLRequest, body: Data, reply: @escaping @Sendable (FakeReply) -> Void) {
         if offline {
@@ -147,12 +161,13 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
 
         switch (request.httpMethod ?? "GET", path) {
         case ("POST", "devices/link"):
+            lock.withLock { linkedAt = Date() }
             reply(.encoded(200, CloudLinkStart(code: "ABCD-EFGH", verificationUrl: "\(request.url!.scheme!)://\(request.url!.host!)/Connect?code=ABCD-EFGH",
                                                pollToken: "poll", expiresInSeconds: 600, intervalSeconds: 1)))
             return
         case ("POST", "devices/link/poll"):
-            let account = CloudAccount(userName: "anna", displayName: "Anna", deviceName: "iPhone", app: app, serverVersion: "1.26.0")
-            reply(.encoded(200, CloudLinkPoll(state: .approved, login: CloudLogin(token: "tok", deviceId: 1, account: account))))
+            let allowed = lock.withLock { Date().timeIntervalSince(linkedAt) >= allowsAfter }
+            reply(.encoded(200, allowed ? CloudLinkPoll(state: .approved, login: CloudLogin(token: "tok", deviceId: 1, account: account)) : CloudLinkPoll(state: .pending)))
             return
         default:
             break
@@ -165,7 +180,7 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
 
         switch (request.httpMethod ?? "GET", path) {
         case ("GET", "account"):
-            reply(.encoded(200, CloudAccount(userName: "anna", displayName: "Anna", deviceName: "iPhone", app: app, serverVersion: "1.26.0")))
+            reply(.encoded(200, account))
         case ("GET", "sync/changes"):
             let since = Int64(request.query("since") ?? "0") ?? 0
             let limit = Int(request.query("limit") ?? "200") ?? 200
@@ -179,7 +194,8 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
             let since = Int64(request.query("since") ?? "0") ?? 0
             let timeout = min(Double(request.query("timeout") ?? "25") ?? 25, 30)
             let now: Int64? = lock.withLock {
-                if revision > since { return revision }
+                waits += 1
+                if highest != since { return highest }
                 waiters.append((since, reply))
                 return nil
             }
@@ -191,6 +207,11 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
                 }
             }
         case ("POST", "sync/push"):
+            if let pushRefusal {
+                reply(pushRefusal)
+                return
+            }
+
             struct Body: Decodable { let items: [SyncItem] }
             guard let pushed = try? JSONDecoder().decode(Body.self, from: body) else {
                 reply(.error(400, "Ungültige Anfrage."))
@@ -227,23 +248,30 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
                     results.append(SyncPushResult(collection: item.collection, key: item.key, revision: revision, applied: true))
                 }
 
-                return SyncPushResponse(results: results, latest: revision)
+                return SyncPushResponse(results: results, latest: highest)
             }
             reply(.encoded(200, response))
             wake(all: false)
         case ("POST", "devices/logout"):
-            lock.withLock { _ = tokens.remove(token) }
+            lock.withLock {
+                tokens.remove(token)
+                signedOut.append(token)
+            }
             reply(.answer(204, Data()))
         default:
             reply(.error(404, "Nicht gefunden."))
         }
     }
 
+    private var account: CloudAccount {
+        CloudAccount(userName: person.name.lowercased(), displayName: person.name, deviceName: "iPhone", app: app, serverVersion: "1.26.0", userId: person.id)
+    }
+
     private func wake(all: Bool) {
         let ready: [(@Sendable (FakeReply) -> Void, Int64)] = lock.withLock {
-            let now = revision
-            let due = waiters.filter { all || now > $0.since }
-            waiters.removeAll { all || now > $0.since }
+            let now = highest
+            let due = waiters.filter { all || now != $0.since }
+            waiters.removeAll { all || now != $0.since }
             return due.map { ($0.reply, now) }
         }
 
@@ -265,6 +293,28 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
         wake(all: false)
     }
 
+    /// "Daten in der Cloud löschen": nothing is left, not even of what was deleted, and every device is signed out. The revisions go on counting.
+    func wipe() {
+        lock.withLock {
+            items = [:]
+            tokens = []
+        }
+
+        wake(all: false)
+    }
+
+    /// What is there now, to come back later (`restore`: an older backup of the cloud).
+    var backup: [String: SyncItem] { lock.withLock { items } }
+
+    func restore(_ backup: [String: SyncItem]) {
+        lock.withLock {
+            items = backup
+            revision = highest
+        }
+
+        wake(all: false)
+    }
+
     func item(_ collection: String, _ key: String) -> SyncItem? {
         lock.withLock { items["\(collection)/\(key)"] }
     }
@@ -277,7 +327,7 @@ final class FakeCloud: FakeServer, @unchecked Sendable {
         lock.withLock { items.values.filter { $0.collection == collection && !$0.isDeleted } }.compactMap { $0.data.flatMap { try? JSONValue.parse($0) } }
     }
 
-    var latest: Int64 { lock.withLock { revision } }
+    var latest: Int64 { lock.withLock { highest } }
 }
 
 /// The demo list of the screenshots (`MATDO_DEMO=1`): a cloud in memory with sample projects, labels and tasks around today.
@@ -288,6 +338,12 @@ enum DemoCloud {
         let cloud = FakeCloud()
         FakeServerProtocol.register(cloud, host: server.host()!)
         seed(cloud)
+        if ProcessInfo.processInfo.environment["MATDO_DEMO_SIGNED_OUT"] == "1" {
+            // the list is there, and with the first change this iPhone is signed out
+            cloud.pushRefusal = .error(401, "Anmeldung abgelehnt.")
+        }
+        // a sign-in at the demo cloud (`MATDO_SIGN_IN_AT`): the person takes that long in the browser
+        cloud.allowsAfter = ProcessInfo.processInfo.environment["MATDO_SIGNS_IN"].flatMap(Double.init) ?? 0
         return (cloud, FakeServerProtocol.session())
     }()
 
@@ -317,7 +373,7 @@ enum DemoCloud {
         @discardableResult
         func task(_ content: String, _ project: DoProject, section: DoSection? = nil, parent: DoTask? = nil, due: Int? = nil, time: LocalTime? = nil,
                   priority: Int = 4, labels: [DoLabel] = [], recurrence: String? = nil, recurrenceText: String? = nil, deadline: Int? = nil,
-                  description: String? = nil, completed: Bool = false) -> DoTask {
+                  description: String? = nil, completed: Date? = nil) -> DoTask {
             var t = DoTask.new(content: content, projectId: project.id, by: device, now: now)
             t.sectionId = section?.id
             t.parentId = parent?.id
@@ -331,10 +387,10 @@ enum DemoCloud {
             t.description = description
             t.sortOrder = Double(order)
             order += 1
-            if completed {
+            if let completed {
                 t.isCompleted = true
-                t.completedAt = now.addingTimeInterval(-3600 * Double(order))
-                t.completions = [DoCompletion(at: t.completedAt!, by: "Anna", dueDate: t.dueDate, nextDue: nil)]
+                t.completedAt = completed
+                t.completions = [DoCompletion(at: completed, by: "Anna", dueDate: t.dueDate, nextDue: nil)]
             }
 
             data.tasks[t.id] = t
@@ -359,8 +415,9 @@ enum DemoCloud {
         task("Ideen sammeln", inbox)
         task("Fahrrad reparieren", inbox, due: -2, priority: 3)
         task("Wasserfilter wechseln", home, due: 13, recurrence: "m:3;c", recurrenceText: "alle 3 Monate ab Erledigung")
-        task("Rechnung bezahlt", work, due: -1, completed: true)
-        task("Geschenk besorgt", inbox, completed: true)
+        // one done today, however early it is, and one yesterday
+        task("Rechnung bezahlt", work, due: -1, completed: max(today.date(), now.addingTimeInterval(-600)))
+        task("Geschenk besorgt", inbox, completed: today.adding(days: -1).date(time: LocalTime(17, 0)))
 
         for project in data.projects.values {
             cloud.put("projects", project.id, project.json, updatedAt: now, source: device)

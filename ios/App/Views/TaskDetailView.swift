@@ -2,27 +2,30 @@ import MatKit
 import SwiftUI
 
 /// The page of a task: title, description, date with time and repetition (presets and a rule of one's own), deadline, priority, labels, project,
-/// section and parent, the assignee (team projects of MatDo), sub-tasks, comments and the history of check-offs. Changes are kept in a draft and saved
-/// with "Save" – only the fields that changed are sent.
+/// section and parent, the assignee (team projects of MatDo), sub-tasks, comments and the history of check-offs. Changes are kept in a draft (`TaskDraft`) and
+/// saved with "Save" – only the fields that changed are sent –, by the check, and when another task is opened instead; "Cancel" asks before it throws them away.
 struct TaskDetailView: View {
-    let store: ListStore
-    let taskID: String
+    let draft: TaskDraft
     /// Closes the column of a wide screen (a sheet closes itself).
     var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openTask) private var openTask
     @Environment(\.quickAdd) private var quickAdd
-    @State private var draft: DoTask?
-    @State private var original: DoTask?
-    @State private var comment = ""
+    @Environment(\.today) private var today
+    @State private var check = TaskCheck()
     @State private var editingDue = false
+    @State private var confirmDiscard = false
     @State private var confirmDelete = false
+    @State private var doomedComment: DoComment?
     @State private var members: [(id: String, name: String)] = []
+
+    private var store: ListStore { draft.store }
+    private var taskID: String { draft.taskID }
+    private var id: String { draft.currentID }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let task = draft {
+                if let task = draft.task {
                     form(task)
                 } else {
                     ContentUnavailableView("This task is gone", systemImage: "questionmark.circle", description: Text("It was deleted, perhaps on another device."))
@@ -32,56 +35,74 @@ struct TaskDetailView: View {
             .toolbar {
                 // a column beside the list (a wide screen): both at its top right, never over the list
                 ToolbarItem(placement: onClose == nil ? .cancellationAction : .primaryAction) {
-                    if onClose == nil {
-                        Button("Cancel") { close() }
-                            .accessibilityIdentifier("cancelTask")
-                    } else {
-                        Button {
-                            close()
-                        } label: {
-                            Image(systemName: "xmark")
-                        }
-                        .accessibilityLabel(String(localized: "Cancel"))
+                    cancelButton
                         .accessibilityIdentifier("cancelTask")
-                        .keyboardShortcut(.cancelAction)
-                    }
+                        .confirmationDialog(String(localized: "Discard changes?"), isPresented: $confirmDiscard, titleVisibility: .visible) {
+                            Button("Discard", role: .destructive) {
+                                draft.discard()
+                                close()
+                            }
+                            .accessibilityIdentifier("discardChanges")
+                            if draft.canSave {
+                                Button("Save") {
+                                    draft.save()
+                                    close()
+                                }
+                                .accessibilityIdentifier("keepChanges")
+                            }
+                        }
                 }
                 ToolbarItem(placement: onClose == nil ? .confirmationAction : .primaryAction) {
                     Button("Save") {
-                        save()
+                        draft.save()
                         close()
                     }
                     .fontWeight(.semibold)
-                    .disabled(draft == nil || draft?.content.trimmingCharacters(in: .whitespaces).isEmpty == true || !store.canEdit(taskID))
+                    .disabled(!draft.canSave)
                     .accessibilityIdentifier("saveTask")
                 }
             }
-            .onAppear {
-                if draft == nil, let task = store.data.tasks[taskID] {
-                    draft = task
-                    original = task
-                }
-            }
-            .task(id: draft?.projectId) {
-                if let project = draft?.projectId, store.index.projectsByID[project]?.teamId != nil {
+            // a change from another device or from the list beside the column, and the numbers MatDo gives to what was made a moment ago
+            .onChange(of: [store.task(taskID), draft.task.map(store.renumbered)]) { draft.follow() }
+            .task(id: draft.task?.projectId) {
+                if let project = draft.task?.projectId, store.index.projectsByID[project]?.teamId != nil {
                     members = await store.members(of: project)
                 } else {
                     members = []
                 }
             }
             .sheet(isPresented: $editingDue) {
-                if let task = draft {
+                if let task = draft.task {
                     // the same sheet as the swipe and the menu; here it changes the draft (saved with "Save")
                     ScheduleSheet(value: DueValue(task)) { value in
                         for (key, field) in Schedule.changes(task, to: value) {
-                            draft?.fields[key] = field
+                            draft.task?.fields[key] = field
                         }
                     }
                 }
             }
         }
+        .environment(\.isTaskColumn, onClose != nil)
+        .interactiveDismissDisabled(draft.hasChanges)
         // the rows of the sub-tasks: their schedule sheet and the question before a delete
         .modifier(TaskActionsHost(store: store))
+    }
+
+    @ViewBuilder
+    private var cancelButton: some View {
+        if onClose == nil {
+            Button("Cancel", action: cancel)
+        } else {
+            Button(action: cancel) {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel(String(localized: "Cancel"))
+            .keyboardShortcut(.cancelAction)
+        }
+    }
+
+    private func cancel() {
+        if draft.hasChanges { confirmDiscard = true } else { close() }
     }
 
     private func close() {
@@ -89,16 +110,40 @@ struct TaskDetailView: View {
     }
 
     private func binding<T>(_ path: WritableKeyPath<DoTask, T>, _ fallback: T) -> Binding<T> {
-        Binding(get: { draft?[keyPath: path] ?? fallback }, set: { draft?[keyPath: path] = $0 })
+        Binding(get: { draft.task?[keyPath: path] ?? fallback }, set: { draft.task?[keyPath: path] = $0 })
     }
 
-    @ViewBuilder
     private func form(_ task: DoTask) -> some View {
-        let live = store.data.tasks[taskID] ?? task
-        Form {
+        let live = store.task(taskID) ?? task
+        return Form {
+            sections(task, live: live)
+                // the column has the rows of the phone's page: its own are grey, as if nothing in them could be changed
+                .listRowBackground(onClose == nil ? nil : Color(.secondarySystemGroupedBackground))
+        }
+        .disabled(task.isReadOnly)
+        .confirmationDialog(String(localized: "Delete “\(live.content)”?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                draft.discard()
+                close()
+                store.delete(taskID)
+            }
+        } message: {
+            if confirmDelete, !store.data.descendants(of: id).isEmpty {
+                Text("Its sub-tasks go with it.")
+            }
+        }
+        .confirmationDialog(String(localized: "Delete the comment?"),
+                            isPresented: Binding(get: { doomedComment != nil }, set: { if !$0 { doomedComment = nil } }),
+                            titleVisibility: .visible, presenting: doomedComment) { item in
+            Button("Delete", role: .destructive) { store.deleteComment(taskID, commentID: item.id) }
+        }
+    }
+
+    private func sections(_ task: DoTask, live: DoTask) -> some View {
+        Group {
             if task.isReadOnly {
                 Section {
-                    Label("A newer MatDo or ThixDo wrote this task: it is shown, not changed.", systemImage: "lock")
+                    Label("A newer version of MatDo wrote this task: it is shown, not changed.", systemImage: "lock")
                         .font(.footnote)
                 }
             }
@@ -106,20 +151,28 @@ struct TaskDetailView: View {
             Section {
                 HStack(alignment: .top, spacing: 12) {
                     Button {
-                        if live.isCompleted { store.reopen(taskID) } else { store.complete(taskID); close() }
+                        draft.save()
+                        // the page closes once the store has the check-off: a second tap would find a task that is done and open it again
+                        if live.isCompleted { store.reopen(taskID) } else { check.complete(taskID, shown: store.task(taskID)?.dueDate, in: store, then: close) }
                     } label: {
-                        CheckCircle(priority: task.priority, done: live.isCompleted)
+                        CheckCircle(priority: task.priority, done: live.isCompleted || check.isRunning)
                     }
                     .buttonStyle(.plain)
+                    .disabled(draft.isTooLong)
                     .padding(.top, 4)
+                    .accessibilityLabel(live.isCompleted ? String(localized: "Reopen") : String(localized: "Complete"))
+                    .accessibilityIdentifier("checkTask")
                     TextField("Title", text: binding(\.content, ""), axis: .vertical)
                         .font(.title3.weight(.semibold))
                         .accessibilityIdentifier("title")
                 }
 
-                TextField("Description", text: Binding(get: { draft?.description ?? "" }, set: { draft?.description = $0 }), axis: .vertical)
+                TooLongHint(excess: draft.titleExcess)
+                TextField("Description", text: Binding(get: { draft.task?.description ?? "" }, set: { draft.task?.description = $0 }), axis: .vertical)
                     .lineLimit(2...8)
                     .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("description")
+                TooLongHint(excess: draft.descriptionExcess)
             }
 
             Section {
@@ -128,7 +181,7 @@ struct TaskDetailView: View {
                 } label: {
                     LabeledContent {
                         Text(dueText(task))
-                            .foregroundStyle(task.dueDate.map { $0 < LocalDate.today() } == true ? .red : .secondary)
+                            .foregroundStyle(task.dueDate.map { $0 < today } == true && !live.isCompleted ? MatTheme.errorText : .secondary)
                     } label: {
                         Label("Date", systemImage: "calendar")
                     }
@@ -163,10 +216,10 @@ struct TaskDetailView: View {
             }
 
             Section {
-                Picker(selection: Binding(get: { draft?.projectId ?? "" }, set: { value in
-                    draft?.projectId = value
-                    draft?.sectionId = nil
-                    draft?.parentId = nil
+                Picker(selection: Binding(get: { draft.task?.projectId ?? "" }, set: { value in
+                    draft.task?.projectId = value
+                    draft.task?.sectionId = nil
+                    draft.task?.parentId = nil
                 })) {
                     ForEach(store.index.projects) { project in
                         Text(project.isInbox ? String(localized: "Inbox") : project.name).tag(project.id)
@@ -185,7 +238,7 @@ struct TaskDetailView: View {
                     }
                 }
 
-                if let parent = task.parentId.flatMap({ store.data.tasks[$0] }) {
+                if let parent = task.parentId.flatMap(store.task) {
                     LabeledContent {
                         Text(parent.content).lineLimit(1)
                     } label: {
@@ -193,14 +246,14 @@ struct TaskDetailView: View {
                     }
 
                     Button("Make it a task of its own") {
-                        draft?.parentId = nil
+                        draft.task?.parentId = nil
                     }
                 }
 
                 if store.index.projectsByID[task.projectId ?? ""]?.teamId != nil {
-                    Picker(selection: Binding(get: { draft?.string("assigneeId") }, set: { value in
-                        draft?.fields["assigneeId"] = .optional(value)
-                        draft?.fields["assigneeName"] = .optional(members.first { $0.id == value }?.name)
+                    Picker(selection: Binding(get: { draft.task?.assigneeId }, set: { value in
+                        draft.task?.fields["assigneeId"] = .optional(value)
+                        draft.task?.fields["assigneeName"] = .optional(members.first { $0.id == value }?.name)
                     })) {
                         Text("Nobody").tag(String?.none)
                         if let id = task.assigneeId, !members.contains(where: { $0.id == id }) {
@@ -217,11 +270,11 @@ struct TaskDetailView: View {
 
                     if store.rotates && task.isRepeating && !members.isEmpty {
                         NavigationLink {
-                            RotationPicker(members: members, chosen: Binding(get: { draft?.rotation ?? [] }, set: { ids in
-                                draft?.fields["rotation"] = .array(ids.map(JSONValue.string))
-                                if let first = ids.first, !ids.contains(draft?.assigneeId ?? "") {
-                                    draft?.fields["assigneeId"] = .string(first)
-                                    draft?.fields["assigneeName"] = .optional(members.first { $0.id == first }?.name)
+                            RotationPicker(members: members, chosen: Binding(get: { draft.task?.rotation ?? [] }, set: { ids in
+                                draft.task?.fields["rotation"] = .array(ids.map(JSONValue.string))
+                                if let first = ids.first, !ids.contains(draft.task?.assigneeId ?? "") {
+                                    draft.task?.fields["assigneeId"] = .string(first)
+                                    draft.task?.fields["assigneeName"] = .optional(members.first { $0.id == first }?.name)
                                 }
                             }))
                         } label: {
@@ -239,17 +292,17 @@ struct TaskDetailView: View {
             }
 
             Section {
-                ForEach(store.index.children[taskID] ?? []) { child in
+                ForEach(store.index.children[id] ?? []) { child in
                     TaskRow(store: store, task: child, options: RowOptions(showProject: false))
                 }
 
                 Button {
-                    save()
-                    quickAdd(QuickDefaults(projectId: task.projectId, sectionId: task.sectionId, parentId: taskID))
+                    draft.save()
+                    quickAdd(QuickDefaults(projectId: task.projectId, sectionId: task.sectionId, parentId: id))
                 } label: {
                     Label("Add sub-task", systemImage: "plus")
                 }
-                .disabled(task.isReadOnly)
+                .disabled(task.isReadOnly || draft.isTooLong)
             } header: {
                 Text("Sub-tasks")
             }
@@ -261,36 +314,42 @@ struct TaskDetailView: View {
                         HStack {
                             Text(item.author)
                             if let at = item.createdAt {
-                                Text(at.formatted(date: .abbreviated, time: .shortened))
+                                Text(DayText.moment(at))
                             }
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("commentRow")
+                    // no `role: .destructive`: the list would take the row away before the question is answered
                     .swipeActions {
                         if canDelete(item) {
-                            Button(role: .destructive) {
-                                store.deleteComment(taskID, commentID: item.id)
+                            Button {
+                                doomedComment = item
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }
+                            .tint(.red)
                         }
                     }
                 }
 
                 HStack {
-                    TextField("Comment", text: $comment, axis: .vertical)
+                    TextField("Comment", text: Binding(get: { draft.comment }, set: { draft.comment = $0 }), axis: .vertical)
                         .accessibilityIdentifier("comment")
                     Button {
-                        store.addComment(taskID, text: comment.trimmingCharacters(in: .whitespacesAndNewlines))
-                        comment = ""
+                        store.addComment(taskID, text: draft.comment)
+                        draft.comment = ""
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.title2)
                     }
-                    .disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(draft.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.commentExcess > 0)
                     .accessibilityLabel(String(localized: "Send comment"))
                 }
+
+                TooLongHint(excess: draft.commentExcess)
             } header: {
                 Text("Comments")
             }
@@ -302,10 +361,10 @@ struct TaskDetailView: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(.green)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.at.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
-                                if let due = entry.dueDate {
-                                    Text(entry.nextDue.map { String(localized: "for \(DayText.short(due)) – next \(DayText.short($0))") }
-                                         ?? String(localized: "for \(DayText.short(due))"))
+                                Text(entry.at.map { DayText.moment($0) } ?? "")
+                                if let due = entry.dueDate.map({ DayText.short($0, today: today) }) {
+                                    Text(entry.nextDue.map { String(localized: "Due: \(due) · next: \(DayText.short($0, today: today))") }
+                                         ?? String(localized: "Due: \(due)"))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -325,20 +384,15 @@ struct TaskDetailView: View {
                 Button(role: .destructive) {
                     confirmDelete = true
                 } label: {
+                    // the role makes only the word red in a list, not the symbol
                     Label("Delete task", systemImage: "trash")
+                        .foregroundStyle(task.isReadOnly ? .secondary : MatTheme.errorText)
                 }
                 .disabled(task.isReadOnly)
             } footer: {
                 if let created = task.createdAt {
-                    Text("Created \(created.formatted(date: .abbreviated, time: .shortened))")
+                    Text("Created \(DayText.moment(created))")
                 }
-            }
-        }
-        .disabled(task.isReadOnly)
-        .confirmationDialog(String(localized: "Delete “\(task.content)”?"), isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                store.delete(taskID)
-                close()
             }
         }
     }
@@ -358,7 +412,7 @@ struct TaskDetailView: View {
             return String(localized: "No date")
         }
 
-        var text = DayText.short(due)
+        var text = DayText.short(due, today: today)
         if let time = task.dueTime {
             text += " " + DayText.time(time)
         }
@@ -368,26 +422,6 @@ struct TaskDetailView: View {
         }
 
         return text
-    }
-
-    /// Sends the fields the draft changed.
-    private func save() {
-        guard let draft, let original, store.canEdit(taskID) else { return }
-        var changes: [String: JSONValue] = [:]
-        for key in Set(draft.fields.keys).union(original.fields.keys) where !Merge.bookkeeping.contains(key) && !Merge.byID.contains(key) {
-            let new = draft.fields[key] ?? .null
-            if new != (original.fields[key] ?? .null) {
-                changes[key] = new
-            }
-        }
-
-        if changes["content"] != nil {
-            changes["content"] = .string(draft.content.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-
-        store.update(taskID, changes)
-        self.original = store.data.tasks[taskID]
-        self.draft = store.data.tasks[taskID]
     }
 }
 
@@ -413,39 +447,63 @@ struct OptionalDateRow: View {
 struct LabelPicker: View {
     let store: ListStore
     @Binding var selected: [String]
+    @Environment(\.isTaskColumn) private var inColumn
     @State private var newName = ""
 
     var body: some View {
+        let excess = Limits.excess(DoLabel.cleanName(newName), Limits.label)
         List {
-            ForEach(store.index.labels) { label in
-                Button {
-                    if selected.contains(label.id) { selected.removeAll { $0 == label.id } } else { selected.append(label.id) }
-                } label: {
-                    HStack {
-                        Image(systemName: "tag.fill").foregroundStyle(Color(hexText: label.color))
-                        Text(label.name).foregroundStyle(.primary)
-                        Spacer()
-                        if selected.contains(label.id) {
-                            Image(systemName: "checkmark")
+            Group {
+                ForEach(store.index.labels) { label in
+                    Button {
+                        if selected.contains(label.id) { selected.removeAll { $0 == label.id } } else { selected.append(label.id) }
+                    } label: {
+                        HStack {
+                            Image(systemName: "tag.fill").foregroundStyle(Color(hexText: label.color))
+                            // the style `.primary` is the accent in a button
+                            Text(label.name).foregroundStyle(Color.primary)
+                            Spacer()
+                            if selected.contains(label.id) {
+                                Image(systemName: "checkmark")
+                            }
                         }
                     }
                 }
-            }
 
-            Section {
-                HStack {
-                    TextField("New label", text: $newName)
-                    Button("Add") {
-                        let name = newName.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "-")
-                        guard !name.isEmpty else { return }
-                        selected.append(store.addLabel(name: name, color: "#808080"))
-                        newName = ""
+                Section {
+                    HStack {
+                        TextField("New label", text: $newName)
+                            .accessibilityIdentifier("newLabel")
+                        Button("Add") {
+                            // one of that name is chosen, not made twice
+                            let label = store.addLabel(name: newName, color: "#808080")
+                            if !selected.contains(label) { selected.append(label) }
+                            newName = ""
+                        }
+                        .disabled(DoLabel.cleanName(newName).isEmpty || excess > 0)
+                        .accessibilityIdentifier("addNewLabel")
                     }
-                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+
+                    TooLongHint(excess: excess)
                 }
             }
+            .listRowBackground(inColumn ? Color(.secondarySystemGroupedBackground) : nil)
         }
+        .matGroupedBackground()
         .navigationTitle(String(localized: "Labels"))
+    }
+}
+
+private struct TaskColumnKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The page stands in the column at the right of a wide screen: iPadOS gives lists there a white ground and grey rows, as if nothing in them could be
+    /// changed. A page pushed there sets the rows and the ground of the phone, as the page of the task does.
+    var isTaskColumn: Bool {
+        get { self[TaskColumnKey.self] }
+        set { self[TaskColumnKey.self] = newValue }
     }
 }
 
@@ -454,31 +512,42 @@ struct LabelPicker: View {
 struct RepeatEditor: View {
     let due: LocalDate
     @Binding var rule: String?
-    @State private var every = 1
-    @State private var unit: Character = "w"
-    @State private var days: Set<Int> = []
-    @State private var monthPart = ""
-    @State private var fromDone = false
-    @State private var until: LocalDate?
-    @State private var custom = false
+    @State private var choice: RepeatChoice
+
+    init(due: LocalDate, rule: Binding<String?>) {
+        self.due = due
+        _rule = rule
+        _choice = State(initialValue: RepeatChoice(rule.wrappedValue, due: due))
+    }
+
+    /// Every change is the rule at once.
+    private func change(_ edit: (inout RepeatChoice) -> Void) {
+        edit(&choice)
+        rule = choice.rule
+    }
+
+    private var parts: Binding<RepeatChoice.Parts> {
+        Binding(get: { choice.parts }, set: { parts in change { $0.change(parts) } })
+    }
 
     var body: some View {
         Form {
             Section {
-                choice(String(localized: "Never"), nil)
-                ForEach(Recurrence.presets(due), id: \.self) { preset in
-                    choice(preset == "wd" ? String(localized: "Every weekday (Mon–Fri)") : RecurrenceText.describe(preset), preset)
+                row(String(localized: "Never"), nil)
+                ForEach(choice.presets, id: \.self) { preset in
+                    row(preset == "wd" ? String(localized: "Every weekday (Mon–Fri)") : RecurrenceText.describe(preset), preset)
                 }
             }
 
             Section {
-                Toggle("Own rule", isOn: $custom)
-                if custom {
-                    Stepper(value: $every, in: 1...365) {
-                        Text(String(localized: "Every \(every)"))
+                Toggle("Own rule", isOn: Binding(get: { choice.isOwn }, set: { on in change { $0.setOwn(on) } }))
+                    .accessibilityIdentifier("ownRule")
+                if choice.isOwn {
+                    Stepper(value: parts.every, in: 1...365) {
+                        Text("Interval: \(choice.parts.every)")
                     }
 
-                    Picker("Unit", selection: $unit) {
+                    Picker("Unit", selection: parts.unit) {
                         Text("Days").tag(Character("d"))
                         Text("Weeks").tag(Character("w"))
                         Text("Months").tag(Character("m"))
@@ -486,25 +555,29 @@ struct RepeatEditor: View {
                     }
                     .pickerStyle(.segmented)
 
-                    if unit == "w" {
+                    if choice.parts.unit == "w" {
                         HStack {
                             ForEach(1...7, id: \.self) { day in
+                                let isOn = choice.parts.days.contains(day)
                                 Button {
-                                    if days.contains(day) { days.remove(day) } else { days.insert(day) }
+                                    if isOn { parts.wrappedValue.days.remove(day) } else { parts.wrappedValue.days.insert(day) }
                                 } label: {
                                     Text(RecurrenceText.weekdayShort(day))
                                         .font(.footnote.weight(.medium))
                                         .frame(maxWidth: .infinity, minHeight: 32)
-                                        .background(Circle().fill(days.contains(day) ? MatTheme.doRed : Color(.tertiarySystemFill)))
-                                        .foregroundStyle(days.contains(day) ? .white : .primary)
+                                        .background(Circle().fill(isOn ? MatTheme.doRed : Color(.tertiarySystemFill)))
+                                        .foregroundStyle(isOn ? .white : .primary)
+                                        .hitArea(height: 32, minWidth: 0)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(RecurrenceText.weekdayName(day))
+                                .accessibilityAddTraits(isOn ? .isSelected : [])
                             }
                         }
                     }
 
-                    if unit == "m" {
-                        Picker("Day of the month", selection: $monthPart) {
+                    if choice.parts.unit == "m" {
+                        Picker("Day of the month", selection: parts.monthPart) {
                             Text("Same day").tag("")
                             ForEach(Recurrence.monthParts(due), id: \.self) { part in
                                 Text(RecurrenceText.describe("m:1:" + part)).tag(part)
@@ -512,66 +585,31 @@ struct RepeatEditor: View {
                         }
                     }
 
-                    Toggle("Counted from the check-off", isOn: $fromDone)
-                    OptionalDateRow(title: String(localized: "Ends"), icon: "calendar.badge.checkmark", date: $until)
+                    Toggle("Counted from the check-off", isOn: parts.fromDone)
+                    OptionalDateRow(title: String(localized: "Ends"), icon: "calendar.badge.checkmark", date: parts.until)
                 }
             } footer: {
-                if custom, let built {
-                    Text(RecurrenceText.describe(built))
+                if choice.isOwn, let rule = choice.rule {
+                    Text(RecurrenceText.describe(rule))
                 }
             }
         }
         .navigationTitle(String(localized: "Repeat"))
-        .onAppear(perform: load)
-        .onChange(of: built) { _, value in
-            if custom, let value {
-                rule = value
-            }
-        }
     }
 
-    private func choice(_ title: String, _ value: String?) -> some View {
-        Button {
-            custom = false
-            rule = value
+    private func row(_ title: String, _ preset: String?) -> some View {
+        let isOn = !choice.isOwn && choice.rule == preset
+        return Button {
+            change { $0.choose(preset) }
         } label: {
             HStack {
-                Text(title).foregroundStyle(.primary)
+                Text(title).foregroundStyle(Color.primary)
                 Spacer()
-                if !custom && rule == value {
+                if isOn {
                     Image(systemName: "checkmark")
                 }
             }
         }
-    }
-
-    private var built: String? {
-        var r = Recurrence.Rule(kind: unit, every: every)
-        if unit == "w" {
-            r.days = days.sorted()
-        }
-
-        if unit == "m" && !monthPart.isEmpty {
-            guard let parsed = Recurrence.parse("m:\(every):\(monthPart)") else { return nil }
-            r = parsed
-        }
-
-        r.fromDone = fromDone
-        r.until = until
-        return Recurrence.isValid(r.description) ? r.description : nil
-    }
-
-    private func load() {
-        guard let rule, let r = Recurrence.parse(rule) else { return }
-        custom = !Recurrence.presets(due).contains(rule)
-        every = r.every
-        unit = r.kind == "x" ? "w" : r.kind
-        days = r.kind == "x" ? [1, 2, 3, 4, 5] : Set(r.days)
-        if r.kind == "m" {
-            monthPart = r.lastDay ? "L" : r.nth.map { "\($0 == -1 ? "L" : String($0))x\(r.nthDay ?? 1)" } ?? r.monthDay.map(String.init) ?? ""
-        }
-
-        fromDone = r.fromDone
-        until = r.until
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

@@ -1,12 +1,5 @@
 import Foundation
 
-/// The language the app speaks (German or English), for the names of days and months.
-enum AppLanguage {
-    static var locale: Locale {
-        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-    }
-}
-
 /// A rule of a repeating task in words, as MatDo says it (`Recurrence.Describe`, its texts `Recurrence.*`).
 enum RecurrenceText {
     static func describe(_ rule: String?, locale: Locale = AppLanguage.locale) -> String {
@@ -88,7 +81,7 @@ enum RecurrenceText {
 }
 
 /// Dates in words: "Heute", "Morgen", "Mittwoch", "24. Dez." – as MatDo writes them.
-enum DayText {
+extension DayText {
     static func short(_ date: LocalDate, today: LocalDate = .today(), locale: Locale = AppLanguage.locale) -> String {
         let days = date.dayNumber - today.dayNumber
         switch days {
@@ -108,20 +101,5 @@ enum DayText {
     /// The heading of a day of the list Upcoming: "Mittwoch, 10. Dez." / "Wednesday, 10 Dec".
     static func heading(_ date: LocalDate, locale: Locale = AppLanguage.locale) -> String {
         format(date, "EEEE d MMM", locale: locale)
-    }
-
-    static func format(_ date: LocalDate, _ template: String, locale: Locale = AppLanguage.locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter.string(from: date.date())
-    }
-
-    static func time(_ time: LocalTime, locale: Locale = AppLanguage.locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.setLocalizedDateFormatFromTemplate("jm")
-        return formatter.string(from: LocalDate.today().date(time: time))
     }
 }

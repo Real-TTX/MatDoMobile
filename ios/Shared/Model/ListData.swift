@@ -103,18 +103,22 @@ struct ListData: Codable, Equatable, Sendable {
     /// Checks a task off as MatDo does (`TaskService.CompleteAsync`): a repeating task moves on (its deadline keeps the distance, its sub-tasks open again)
     /// unless it is past its end date; any other task is completed with its open sub-tasks. Every check-off is noted in `completions`.
     /// Answers the ids of the tasks it changed.
+    /// - Parameters:
+    ///   - today: the day it was done on: a repetition goes on from it.
+    ///   - at: when it was done, if that was before `now` (in a widget, while the app was closed).
     @discardableResult
-    mutating func complete(_ id: String, today: LocalDate, now: Date = Date(), by person: String, device: String) -> [String] {
+    mutating func complete(_ id: String, today: LocalDate, now: Date = Date(), at: Date? = nil, by person: String, device: String) -> [String] {
         guard var task = tasks[id], !task.isCompleted else {
             return []
         }
 
+        let done = at ?? now
         if task.isRepeating, let next = Recurrence.nextDue(task.recurrence, due: task.dueDate, today: today) {
             if let deadline = task.deadlineDate, let old = task.dueDate {
                 task.deadlineDate = deadline.adding(days: next.dayNumber - old.dayNumber)
             }
 
-            task.completions = [DoCompletion(at: now, by: person, dueDate: task.dueDate, nextDue: next)] + task.completions
+            task.completions = [DoCompletion(at: done, by: person, dueDate: task.dueDate, nextDue: next)] + task.completions
             task.dueDate = next
             task.stamp(by: device, at: now)
             tasks[id] = task
@@ -133,8 +137,8 @@ struct ListData: Codable, Equatable, Sendable {
         for target in [id] + descendants(of: id) {
             guard var t = tasks[target], !t.isCompleted else { continue }
             t.isCompleted = true
-            t.completedAt = now
-            t.completions = [DoCompletion(at: now, by: person, dueDate: t.dueDate, nextDue: nil)] + t.completions
+            t.completedAt = done
+            t.completions = [DoCompletion(at: done, by: person, dueDate: t.dueDate, nextDue: nil)] + t.completions
             t.stamp(by: device, at: now)
             tasks[target] = t
             changed.append(target)
@@ -240,22 +244,66 @@ struct ListData: Codable, Equatable, Sendable {
     func parseContext(today: LocalDate, now: LocalTime) -> ParseContext {
         var sections: [String: [String]] = [:]
         for project in projects.values {
-            let key = project.isInbox ? "" : project.name.lowercased()
-            sections[key, default: []].append(contentsOf: project.sections.map(\.name))
-            if project.isInbox {
-                sections[project.name.lowercased(), default: []].append(contentsOf: project.sections.map(\.name))
+            let keys = project.isInbox ? [""] + ([project.name] + DoProject.inboxNames).map { $0.lowercased() } : [project.name.lowercased()]
+            for key in Set(keys) {
+                sections[key, default: []].append(contentsOf: project.sections.map(\.name))
             }
         }
 
-        return ParseContext(today: today, now: now, projects: projects.values.filter { !$0.isArchived }.map(\.name), labels: labels.values.map(\.name),
-                            sections: sections, keywords: settings?.keywords ?? [:])
+        // the inbox answers to both of its names, whatever it is stored as (as MatDo's own quick add)
+        let names = projects.values.filter { !$0.isArchived }.map(\.name)
+        let inbox = DoProject.inboxNames.filter { word in !names.contains { $0.caseInsensitiveCompare(word) == .orderedSame } }
+        return ParseContext(today: today, now: now, projects: names + inbox, labels: labels.values.map(\.name), sections: sections,
+                            keywords: settings?.keywords ?? [:])
     }
 
+    /// The project a text names, chosen as MatDo does (`QuickAddService.ResolveProjectAsync`): the words for the inbox are the inbox; else a project out of
+    /// the archive – one's own before a team's, then the smaller id, so that the same text always means the same project.
     func project(named name: String) -> DoProject? {
-        projects.values.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        if DoProject.isInboxName(name) {
+            return inbox
+        }
+
+        return projects.values.filter { !$0.isArchived && !$0.isInbox && $0.name.caseInsensitiveCompare(name) == .orderedSame }.min { a, b in
+            if (a.teamId == nil) != (b.teamId == nil) {
+                return a.teamId == nil
+            }
+
+            return a.id.compare(b.id, options: .numeric) == .orderedAscending
+        }
     }
 
     func label(named name: String) -> DoLabel? {
-        labels.values.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        labels.values.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }.min { $0.id.compare($1.id, options: .numeric) == .orderedAscending }
+    }
+
+    // MARK: names
+
+    /// The project that has this name already. MatDo keeps the names of the personal projects apart, and those of each team; the archive counts, and the
+    /// words for the inbox are taken.
+    func project(taking name: String, team: String?, except: String? = nil) -> DoProject? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if DoProject.isInboxName(name) {
+            return inbox
+        }
+
+        return projects.values.first { $0.id != except && !$0.isInbox && $0.teamId == team && $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// The project that stands in the way of a new one or of a change – asked only when MatDo asks: a new project, another name, another team. Two of one name may
+    /// be there from before, and each of them can still be edited.
+    /// - Parameter project: the one that is edited; nil: a new one.
+    func namesake(of project: DoProject?, named name: String, team: String?) -> DoProject? {
+        if let project, project.name.isSameName(as: name), project.teamId == team {
+            return nil
+        }
+
+        return self.project(taking: name, team: team, except: project?.id)
+    }
+
+    /// The section of a project that has this name already.
+    func section(taking name: String, in project: String, except: String? = nil) -> DoSection? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return projects[project]?.sections.first { $0.id != except && $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 }

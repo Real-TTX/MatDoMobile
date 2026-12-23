@@ -29,10 +29,29 @@ enum DoPage: Hashable {
         }
     }
 
-    /// What "+" (and ⌘N) puts into a new task here.
-    var quickDefaults: QuickDefaults {
+    /// The same page with the id the list has now: a project or a label made a moment ago gets MatDo's number while its page is open.
+    func renumbered(_ current: (String) -> String) -> DoPage {
         switch self {
-        case .today: return QuickDefaults(dueDate: LocalDate.today())
+        case .project(let id): return .project(current(id))
+        case .label(let id): return .label(current(id))
+        default: return self
+        }
+    }
+
+    /// The project or the label of the page is not in the list any more: deleted, here or on another device.
+    @MainActor
+    func isGone(from store: ListStore) -> Bool {
+        switch self {
+        case .project(let id): return store.project(id) == nil
+        case .label(let id): return store.label(id) == nil
+        default: return false
+        }
+    }
+
+    /// What "+" (and ⌘N) puts into a new task here.
+    func quickDefaults(today: LocalDate) -> QuickDefaults {
+        switch self {
+        case .today: return QuickDefaults(dueDate: today)
         case .project(let id): return QuickDefaults(projectId: id)
         case .label(let id): return QuickDefaults(labelIds: [id])
         default: return QuickDefaults()
@@ -41,38 +60,53 @@ enum DoPage: Hashable {
 }
 
 /// MatDo on a wide screen (an iPad, its app in a large window), as Reminders on the iPad: the sidebar – Heute, Demnächst, Eingang, Suche, the projects
-/// (folded open or shut), the labels, the filters and Erledigt, the settings – beside the page chosen; a task opened is a column at the right (the
-/// inspector), so a list, a board or a calendar keeps the whole width while none is open.
+/// (folded open or shut), the labels, the filters and Erledigt, the settings – beside the page chosen; a task opened from any page is a column at the right
+/// (the inspector), so a list, a board or a calendar keeps the whole width while none is open.
 struct DoSplitView: View {
     let store: ListStore
     @Binding var page: DoPage
-    @Binding var openID: String?
+    /// The task in the column at the right.
+    let open: TaskDraft?
+    let closeTask: () -> Void
     let openSettings: () -> Void
     @State private var path = NavigationPath()
 
     var body: some View {
         NavigationSplitView {
-            DoSidebar(store: store, page: Binding(get: { page }, set: { if let new = $0 { page = new } }), openSettings: openSettings)
+            DoSidebar(store: store, page: Binding(get: { page.renumbered(store.currentID) }, set: { if let new = $0 { page = new } }), openSettings: openSettings)
         } detail: {
             NavigationStack(path: $path) {
                 content
                     .id(page)
+                    // the title in the bar: a large one was there at the start only – after another page was chosen iPadOS left its room empty
+                    .navigationBarTitleDisplayMode(.inline)
                     .navigationDestination(for: ProjectsPage.self) { page in
-                        switch page {
-                        case .project(let id): ProjectTasksView(store: store, projectID: id)
-                        case .label(let id): LabelTasksView(store: store, labelID: id)
+                        Group {
+                            switch page {
+                            case .project(let id): ProjectTasksView(store: store, projectID: id)
+                            case .label(let id): LabelTasksView(store: store, labelID: id)
+                            }
                         }
+                        .matPushedPage()
                     }
             }
-            .inspector(isPresented: Binding(get: { openID != nil }, set: { if !$0 { openID = nil } })) {
-                if let openID {
-                    TaskDetailView(store: store, taskID: openID) { self.openID = nil }
-                        .id(openID)
-                        .inspectorColumnWidth(min: 340, ideal: 400, max: 520)
-                }
+        }
+        // Beside the split view and not on the stack: there it belonged to the first page of the stack, and a task of a page pushed onto it – a project of
+        // "Alle Projekte", a filter of the search – did not open. Here the page keeps its own bar, too, and upright the sidebar makes room for the task.
+        .inspector(isPresented: Binding(get: { open != nil }, set: { if !$0 { closeTask() } })) {
+            if let open {
+                TaskDetailView(draft: open, onClose: closeTask)
+                    .id(open.id)
+                    // where iPadOS lays the column over the list, the red "+" shone through it
+                    .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .all)
+                    .inspectorColumnWidth(min: 340, ideal: 400, max: 520)
             }
         }
         .onChange(of: page) { _, _ in path = NavigationPath() }
+        // the page is the root of its stack and cannot go by itself
+        .onChange(of: page.isGone(from: store), initial: true) { _, gone in
+            if gone { page = .projects }
+        }
     }
 
     @ViewBuilder
@@ -101,13 +135,13 @@ struct DoSidebar: View {
     @Binding var page: DoPage?
     let openSettings: () -> Void
     @Environment(AppModel.self) private var model
+    @Environment(\.today) private var today
     @AppStorage("sidebar.projects") private var showProjects = true
     @AppStorage("sidebar.labels") private var showLabels = true
     @AppStorage("sidebar.filters") private var showFilters = false
 
     var body: some View {
-        let today = LocalDate.today()
-        let dueCount = store.index.open.filter { $0.dueDate.map { $0 <= today } ?? false }.count
+        let dueCount = store.due(by: today).count
         let inboxCount = store.data.inbox.map { inbox in store.index.open.filter { $0.projectId == inbox.id }.count } ?? 0
         let projects = store.index.projects.filter { !$0.isInbox }
         let personal = ProjectTree.ordered(projects.filter { $0.teamId == nil })
@@ -142,7 +176,7 @@ struct DoSidebar: View {
                             Text(label.name)
                         } icon: {
                             Image(systemName: "tag.fill")
-                                .foregroundStyle(Color(hexText: label.color))
+                                .modifier(RowColor(Color(hexText: label.color)))
                         }
                         .badge(store.index.open.filter { $0.labels.contains(label.id) }.count)
                         .tag(DoPage.label(label.id))
@@ -171,7 +205,7 @@ struct DoSidebar: View {
                 .accessibilityIdentifier("sidebar.settings")
             }
         }
-        .listStyle(.sidebar)
+        .matSidebar(fill: MatTheme.doRed, symbols: MatTheme.doRedText)
         .navigationTitle(store.connection.name)
         .toolbar {
             if model.connections.count > 1 {
