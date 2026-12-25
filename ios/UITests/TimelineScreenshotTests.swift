@@ -108,17 +108,21 @@ final class TimelineScreenshotTests: XCTestCase {
         XCTAssertGreaterThan(report.frame.height, before + 15, "longer")
         shot(app, "63-longer")
 
-        // free time: a new task there
-        item(app, "dayGap").tap()
-        let text = app.textViews["quickText"]
-        XCTAssertTrue(text.waitForExistence(timeout: 5))
-        text.typeText("Lesen 30 Min.")
-        sleep(1)
-        shot(app, "64-free-time")
-        app.buttons["addTask"].tap()
-        sleep(1)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(item(app, "dayBlock", "Lesen").waitForExistence(timeout: 5), "at the free time")
+        // free time: a new task there (what is over is not offered: from 17:00 on the demo's day has none left)
+        if Calendar.current.component(.hour, from: Date()) < 17 {
+            item(app, "dayGap").tap()
+            let text = app.textViews["quickText"]
+            XCTAssertTrue(text.waitForExistence(timeout: 5))
+            text.typeText("Lesen 30 Min.")
+            sleep(1)
+            shot(app, "64-free-time")
+            app.buttons["addTask"].tap()
+            sleep(1)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(item(app, "dayBlock", "Lesen").waitForExistence(timeout: 5), "at the free time")
+        } else {
+            XCTAssertFalse(item(app, "dayGap").exists, "free time that is over")
+        }
 
         // a tap opens the task; its date sheet has the length
         report.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.3)).tap()
