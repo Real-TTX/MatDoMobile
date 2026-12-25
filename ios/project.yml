@@ -22,7 +22,7 @@ packages:
     from: 0.3.2
   # The shared fixtures of MatDo's domain (MatDo src/MatDo.Domain/Fixtures, product MatDoFixtures of MatDo's Package.swift): the cases the parser and
   # the repetitions, the calendar of a project and the rules of tasks (check-off, reopen, merge) must pass, the same as MatDo.Domain's C# tests.
-  # Taken by a commit: 1.4.0 from MatDo's branch feature/day-timeline until its tag MatDo.Domain/v1.4.0 is there (a new version: its tag's commit).
+  # Taken by the commit of the tag MatDo.Domain/v1.4.0 (a new version: its tag's commit).
   MatDoDomain:
     url: https://github.com/Real-TTX/MatDo
     revision: f21ca0c25415fbc90628da349b951c827da324ad
