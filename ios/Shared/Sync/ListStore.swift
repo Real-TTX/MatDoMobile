@@ -22,6 +22,8 @@ struct QuickDefaults: Equatable, Sendable {
     var sectionId: String?
     var parentId: String?
     var dueDate: LocalDate?
+    /// The time on that day (a free time of the timeline): only while the text names no day of its own.
+    var dueTime: LocalTime?
     var labelIds: [String] = []
 }
 
@@ -110,7 +112,7 @@ struct ListIndex: Sendable {
 
         init(_ task: DoTask) {
             day = task.dueDate?.dayNumber ?? .max
-            minutes = task.dueTime?.minutes ?? .max
+            minutes = task.time?.minutes ?? .max
             priority = task.priority
             order = OrderKey(task)
         }
@@ -751,7 +753,8 @@ final class ListStore {
         let clock = matDosClock
         let read = QuickAddParser.parse(text, snapshot.data.parseContext(today: clock.day, now: clock.time))
         let due = read.dueDate?.iso ?? op.body?["dueDate"]?.string
-        if due == fields["dueDate"]?.string && read.dueTime?.text == fields["dueTime"]?.string && read.recurrence == fields["recurrence"]?.string
+        let time = read.dueTime?.text ?? (read.dueDate == nil ? op.body?["dueTime"]?.string : nil)
+        if due == fields["dueDate"]?.string && time == fields["dueTime"]?.string && read.recurrence == fields["recurrence"]?.string
             && read.deadline?.iso == fields["deadlineDate"]?.string {
             return false
         }
@@ -1300,7 +1303,7 @@ final class ListStore {
 
     func renumbered(_ defaults: QuickDefaults) -> QuickDefaults {
         QuickDefaults(projectId: defaults.projectId.map(currentID), sectionId: defaults.sectionId.map(currentID), parentId: defaults.parentId.map(currentID),
-                      dueDate: defaults.dueDate, labelIds: defaults.labelIds.map(currentID))
+                      dueDate: defaults.dueDate, dueTime: defaults.dueTime, labelIds: defaults.labelIds.map(currentID))
     }
 
     /// The defaults without what the list no longer has – a page or a widget may be older than the last sync: a task in a project that is gone would be on no page.
@@ -1356,7 +1359,8 @@ final class ListStore {
 
         task.priority = result.priority ?? 4
         task.dueDate = result.dueDate ?? defaults.dueDate
-        task.dueTime = result.dueTime
+        task.dueTime = result.dueTime ?? (result.dueDate == nil && defaults.dueDate != nil ? defaults.dueTime : nil)
+        task.durationMinutes = result.durationMinutes
         task.recurrence = result.recurrence
         task.recurrenceText = result.recurrenceText
         task.deadlineDate = result.deadline
@@ -1386,6 +1390,7 @@ final class ListStore {
                 if let sectionId = defaults.sectionId { body["sectionId"] = .string(sectionId) }
                 if let parentId = defaults.parentId { body["parentId"] = .string(parentId) }
                 if let due = defaults.dueDate { body["dueDate"] = .string(due.iso) }
+                if let time = defaults.dueTime { body["dueTime"] = .string(time.text) }
                 enqueue(PendingOp(method: "POST", path: "tasks/quick", body: .object(body), kind: .task, localID: task.id, fields: fields))
                 if !defaults.labelIds.isEmpty {
                     enqueue(PendingOp(method: "PATCH", path: "tasks/\(task.id)", body: ["labels": .array(task.labels.map(JSONValue.string))], kind: .task))
@@ -1554,6 +1559,35 @@ final class ListStore {
         guard let task = snapshot.data.tasks[currentID(id)] else { return }
         update(id, Schedule.changes(task, to: value))
     }
+
+    /// How a task was moved in the timeline of the day.
+    struct Planned: Equatable {
+        /// A repeating task: only this occurrence.
+        var once = false
+        /// A task of a team nobody had: it is the person's now.
+        var taken = false
+    }
+
+    /// A task dragged to a time of the day (nil: out of the timeline, no time) – `DoTask.planned`; one of a team that nobody has becomes the task of the person who
+    /// plans it, as MatDo does it (`TaskService.PlanAsync`). Nil: it changed nothing.
+    @discardableResult
+    func plan(_ id: String, on day: LocalDate, at time: LocalTime?) -> Planned? {
+        guard let task = task(id), canEdit(id), !task.isCompleted else { return nil }
+        var changes = Schedule.plan(task, on: day, at: time)
+        guard !changes.isEmpty else { return nil }
+        var planned = Planned(once: task.planned(on: day, at: time).isPlannedOnce)
+        if time != nil, task.assigneeId == nil, data.projects[task.projectId ?? ""]?.teamId != nil, let me, let person = me.id {
+            changes["assigneeId"] = .string(person)
+            changes["assigneeName"] = .optional(me.name)
+            planned.taken = true
+        }
+
+        update(id, changes)
+        return planned
+    }
+
+    /// Tasks take a while (`durationMinutes`), and one time of a repeating task can be moved (`plannedAt`): every list on this iPhone; a MatDo that says so.
+    var plansDays: Bool { keepsRecords || me?.has("duration") == true }
 
     /// The day chosen for several tasks at once (the overdue ones): each keeps its time and repetition. One that is done by now, or on another day – somebody
     /// checked it off while the sheet was open –, stays: its next date would be pulled to that day.
@@ -1965,7 +1999,8 @@ final class ListStore {
 
     func localParse(_ text: String, off: Set<TokenKind> = []) -> ParseResult {
         var context = snapshot.data.parseContext(today: today(), now: LocalTime.now(now()))
-        context.disabled = off
+        // a MatDo that keeps no length would lose the words: they stay in the title
+        context.disabled = plansDays ? off : off.union([.duration])
         return QuickAddParser.parse(text, context)
     }
 

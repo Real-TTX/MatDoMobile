@@ -240,13 +240,8 @@ struct TaskMeta: View {
 
     private func metaParts(today: LocalDate) -> [AnyView] {
         var parts: [AnyView] = []
-        if let due = task.dueDate {
+        if let due = task.dueDate, let text = DayText.due(task, today: today) {
             let color: Color = task.isCompleted ? .secondary : due < today ? MatTheme.errorText : due == today ? MatTheme.okText : .secondary
-            var text = DayText.short(due, today: today)
-            if let time = task.dueTime {
-                text += " " + DayText.time(time)
-            }
-
             parts.append(AnyView(HStack(spacing: 3) {
                 Image(systemName: "calendar")
                 Text(text)
@@ -254,6 +249,8 @@ struct TaskMeta: View {
                     Image(systemName: "repeat")
                 }
             }.foregroundStyle(color)))
+        } else if let minutes = task.durationMinutes {
+            parts.append(AnyView(Label(DayText.duration(minutes), systemImage: "hourglass").labelStyle(.compactMeta)))
         }
 
         if let deadline = task.deadlineDate {

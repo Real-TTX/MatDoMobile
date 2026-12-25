@@ -196,6 +196,7 @@ struct AddTaskIntent: AppIntent {
             var value = DueValue(task)
             if let read {
                 value.rule = read.recurrence
+                value.minutes = read.durationMinutes ?? value.minutes
                 if due == nil {
                     value.date = read.dueDate
                     value.time = read.dueTime ?? value.time

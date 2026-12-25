@@ -172,13 +172,47 @@ struct TodayView: View {
     /// The overdue tasks being rescheduled, as they were when "Reschedule" was tapped.
     @State private var rescheduling: [DoTask]?
     @AppStorage("view.today") private var view = Self.standard
+    @AppStorage("today.layout") private var look = DayLook.list
+    @WideLayout private var wide
     static let standard = ViewOptions(sort: .due)
 
     var body: some View {
         let due = store.due(by: today)
         let overdue = view.sorted(due.filter { $0.dueDate! < today })
         let todays = view.sorted(due.filter { $0.dueDate! == today })
-        TaskListPage(store: store, title: String(localized: "Today"), defaults: QuickDefaults(dueDate: today), isEmpty: due.isEmpty && !view.showCompleted,
+        Group {
+            if look == .timeline && store.plansDays {
+                DayTimelineView(store: store, day: today, overdue: ListIndex.inDueOrder(overdue), tasks: ListIndex.inDueOrder(todays)) { rescheduling = overdue }
+                    .overlay(alignment: .bottomTrailing) {
+                        AddButton(defaults: QuickDefaults(dueDate: today))
+                    }
+                    .refreshable { await store.sync() }
+                    .navigationTitle(String(localized: "Today"))
+            } else {
+                list(overdue, todays)
+            }
+        }
+        .toolbar {
+            // a MatDo that keeps no length has no timeline
+            if store.plansDays {
+                ToolbarItem(placement: .page(wide: wide)) {
+                    DayLookPicker(look: $look)
+                }
+            }
+        }
+        // the sheet of the swipe for every overdue task: each takes the day chosen and keeps its time and repetition
+        .sheet(isPresented: Binding(get: { rescheduling != nil }, set: { if !$0 { rescheduling = nil } })) {
+            let tasks = rescheduling ?? []
+            ScheduleSheet(title: String(localized: "Overdue tasks: \(tasks.count)"), value: DueValue(date: today), many: true) { value in
+                store.reschedule(tasks, to: value.date)
+            }
+        }
+        .closedByRoute { rescheduling = nil }
+    }
+
+    private func list(_ overdue: [DoTask], _ todays: [DoTask]) -> some View {
+        TaskListPage(store: store, title: String(localized: "Today"), defaults: QuickDefaults(dueDate: today),
+                     isEmpty: overdue.isEmpty && todays.isEmpty && !view.showCompleted,
                      emptyTitle: String(localized: "Nothing due today"), emptyText: String(localized: "Enjoy the day – or add what you want to do today."),
                      view: $view, standardView: Self.standard) {
             if !overdue.isEmpty {
@@ -218,14 +252,6 @@ struct TodayView: View {
                 CompletedSection(store: store, title: String(localized: "Completed today"), isRecent: true) { _, completion in completion.isOn(today) }
             }
         }
-        // the sheet of the swipe for every overdue task: each takes the day chosen and keeps its time and repetition
-        .sheet(isPresented: Binding(get: { rescheduling != nil }, set: { if !$0 { rescheduling = nil } })) {
-            let tasks = rescheduling ?? []
-            ScheduleSheet(title: String(localized: "Overdue tasks: \(tasks.count)"), value: DueValue(date: today), many: true) { value in
-                store.reschedule(tasks, to: value.date)
-            }
-        }
-        .closedByRoute { rescheduling = nil }
     }
 }
 

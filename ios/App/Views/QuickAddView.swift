@@ -6,7 +6,7 @@ import UIKit
 enum MarkColor {
     static func of(_ kind: TokenKind) -> UIColor {
         switch kind {
-        case .date, .time, .recurrence: return .systemGreen
+        case .date, .time, .recurrence, .duration: return .systemGreen
         case .project, .section: return .systemBlue
         case .label: return .systemPurple
         case .priority: return .systemOrange
@@ -130,8 +130,10 @@ struct QuickAddView: View {
             .sheet(item: $sheet) { which in
                 switch which {
                 case .date:
-                    ScheduleSheet(value: dueInEffect) { value in
+                    let shown = dueInEffect
+                    ScheduleSheet(value: shown, durations: store.plansDays) { value in
                         choices.due = value
+                        if value.minutes != shown.minutes { choices.minutesChosen = true }
                     }
                 case .labels:
                     NavigationStack {
@@ -191,7 +193,13 @@ struct QuickAddView: View {
         let p = shown
         var out: [ChipItem] = []
         if let due = p.dueDate {
-            out.append(ChipItem(icon: "calendar", text: DayText.short(due, today: today) + (p.dueTime.map { " " + DayText.time($0) } ?? ""), kinds: [.date, .time]))
+            out.append(ChipItem(icon: "calendar", text: DayText.short(due, today: today) + (p.dueTime.map { " " + DayText.span($0, p.durationMinutes) } ?? ""),
+                                kinds: [.date, .time]))
+        }
+
+        // beside a time it stands in the span above
+        if let minutes = p.durationMinutes, p.dueTime == nil {
+            out.append(ChipItem(icon: "hourglass", text: DayText.duration(minutes), kinds: [.duration]))
         }
 
         if let rule = p.recurrence {
@@ -303,26 +311,19 @@ struct QuickAddView: View {
 
     /// The date the task gets: picked by hand, else the text's, else the page's.
     private var dueInEffect: DueValue {
-        if let due = choices.due {
+        let p = shown
+        if var due = choices.due {
+            if !choices.minutesChosen, let read = p.durationMinutes { due.minutes = read }
             return due
         }
 
-        let p = shown
-        return DueValue(date: p.dueDate ?? page.dueDate, time: p.dueDate == nil ? nil : p.dueTime, rule: p.recurrence)
+        return DueValue(date: p.dueDate ?? page.dueDate, time: p.dueDate == nil ? page.dueDate.flatMap { _ in page.dueTime } : p.dueTime, rule: p.recurrence,
+                        minutes: p.durationMinutes)
     }
 
     private var dateTitle: String {
         let due = dueInEffect
-        guard let date = due.date else {
-            return String(localized: "Date")
-        }
-
-        var title = DayText.short(date, today: today)
-        if let time = due.time {
-            title += " " + DayText.time(time)
-        }
-
-        return title
+        return DayText.due(due.date, due.time, due.minutes, today: today) ?? String(localized: "Date")
     }
 
     private var priorityInEffect: Int {
@@ -337,7 +338,7 @@ struct QuickAddView: View {
     private var toolRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                tool(dateTitle, icon: dueInEffect.rule != nil ? "repeat" : "calendar", active: dueInEffect.date != nil, tint: .green) {
+                tool(dateTitle, icon: dueInEffect.rule != nil ? "repeat" : "calendar", active: dueInEffect.date != nil || dueInEffect.minutes != nil, tint: .green) {
                     sheet = .date
                 }
                 .accessibilityIdentifier("quickDate")

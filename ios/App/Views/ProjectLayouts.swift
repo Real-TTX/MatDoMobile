@@ -39,7 +39,7 @@ private struct LayoutPage: ViewModifier {
 }
 
 /// What a list says above its tasks – not saved, offline, signed out, loading – for the layouts that are no list. It stands in the stack of the page.
-private struct PageStatus: View {
+struct PageStatus: View {
     let store: ListStore
 
     var body: some View {
@@ -689,7 +689,7 @@ struct CalendarTaskRow: View {
                 TaskCheckButton(store: store, task: task, check: check)
             }
 
-            if showsTime, let time = task.dueTime {
+            if showsTime, let time = item.time {
                 Text(DayText.time(time))
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)

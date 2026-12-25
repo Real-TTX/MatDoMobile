@@ -15,6 +15,8 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
     private var deleted: [(kind: String, id: String, rev: Int64)] = []
     /// The day MatDo has: it reads a text and counts a check-off from it.
     var today = LocalDate(2026, 10, 19)!
+    /// A MatDo before the timeline of the day does not know `durationMinutes`.
+    var keepsDurations = true
     /// The time zone of the account (`GET me`): the one of the machine unless a test is about another.
     var timeZone = TimeZone.current.identifier
     /// The person lets MatDo make a label that a text names.
@@ -398,7 +400,7 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
         switch (method, parts.count, parts.first ?? "") {
         case ("GET", 1, "me"):
             return .json(200, ["id": .string(me.id), "name": .string(me.name), "email": "admin@example.com", "timeZone": .string(timeZone), "today": .string(today.iso),
-                               "keywords": data.settings!.fields["keywords"]!, "features": ["quick", "parse", "comments", "teams", "teamAdmin", "rotation", "reorder"]])
+                               "keywords": data.settings!.fields["keywords"]!, "features": .array((["quick", "parse", "comments", "teams", "teamAdmin", "rotation", "reorder"] + (keepsDurations ? ["duration"] : [])).map(JSONValue.string))])
         case ("GET", 1, "changes"):
             let since = request.query("since").flatMap { Int64($0) }
             let full = since == nil
@@ -556,7 +558,7 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
 
     // MARK: the tasks
 
-    /// `POST tasks/quick`: the text with MatDo's day; the project, section, parent and date sent are defaults.
+    /// `POST tasks/quick`: the text with MatDo's day; the project, section, parent, date and time sent are defaults.
     private func quick(_ body: JSONValue) -> FakeReply {
         if let project = body["projectId"]?.text, data.projects[project] == nil {
             return .error(422, "Das Projekt gibt es nicht.", field: "projectId")
@@ -579,7 +581,8 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
         var t = DoTask.new(content: title, projectId: project.id, by: "server")
         t.fields["id"] = .string(newID())
         t.dueDate = result.dueDate ?? body["dueDate"]?.string.flatMap(LocalDate.init(iso:))
-        t.dueTime = result.dueTime
+        t.dueTime = result.dueTime ?? (result.dueDate == nil ? body["dueTime"]?.string.flatMap(LocalTime.init(text:)) : nil)
+        t.durationMinutes = result.durationMinutes
         t.recurrence = result.recurrence
         t.deadlineDate = result.deadline
         t.description = result.description

@@ -43,6 +43,8 @@ struct CalendarItem: Identifiable, Sendable {
     let occurrence: Bool
 
     var id: String { "\(task.id)|\(date.iso)" }
+    /// A later date is at the task's own time, whatever this one was moved to.
+    var time: LocalTime? { occurrence ? task.dueTime : task.time }
 }
 
 /// A day of the calendar with its tasks (time first, then priority and order).
@@ -141,7 +143,7 @@ enum ProjectCalendar {
     }
 
     private static func order(_ a: CalendarItem, _ b: CalendarItem) -> Bool {
-        switch (a.task.dueTime, b.task.dueTime) {
+        switch (a.time, b.time) {
         case let (x?, y?) where x != y: return x < y
         case (.some, nil): return true
         case (nil, .some): return false

@@ -73,7 +73,7 @@ final class WidgetSync {
         let data = store.data
         let index = store.index
         let tasks = ListIndex.inDueOrder(index.open).prefix(WidgetFeed.taskLimit).map { task in
-            WidgetTask(id: task.id, content: task.content, due: task.dueDate, time: task.dueTime, priority: task.priority, project: task.projectId,
+            WidgetTask(id: task.id, content: task.content, due: task.dueDate, time: task.time, priority: task.priority, project: task.projectId,
                        parent: task.parentId, labels: task.labels, recurring: task.recurrence != nil, order: task.sortOrder, theirs: store.isMine(task) ? nil : true)
         }
 

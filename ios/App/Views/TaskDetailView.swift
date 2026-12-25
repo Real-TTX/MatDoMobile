@@ -74,7 +74,7 @@ struct TaskDetailView: View {
             .sheet(isPresented: $editingDue) {
                 if let task = draft.task {
                     // the same sheet as the swipe and the menu; here it changes the draft (saved with "Save")
-                    ScheduleSheet(value: DueValue(task)) { value in
+                    ScheduleSheet(value: DueValue(task), plannedAt: task.isPlannedOnce ? task.time : nil, durations: store.plansDays) { value in
                         for (key, field) in Schedule.changes(task, to: value) {
                             draft.task?.fields[key] = field
                         }
@@ -408,13 +408,12 @@ struct TaskDetailView: View {
     }
 
     private func dueText(_ task: DoTask) -> String {
-        guard let due = task.dueDate else {
+        guard var text = DayText.due(task, today: today) else {
             return String(localized: "No date")
         }
 
-        var text = DayText.short(due, today: today)
-        if let time = task.dueTime {
-            text += " " + DayText.time(time)
+        if task.isPlannedOnce {
+            text += " · " + String(localized: "only this time")
         }
 
         if let rule = task.recurrence {

@@ -289,6 +289,7 @@ struct DoTask: Record, Identifiable {
         set { fields["dueDate"] = .optional(newValue?.iso) }
     }
 
+    /// The time as it is given to the task; what it is on its date – this once perhaps another one – is `time` (`DayPlan.swift`).
     var dueTime: LocalTime? {
         get { fields["dueTime"]?.string.flatMap { LocalTime(text: $0) } }
         set { fields["dueTime"] = .optional(newValue?.text) }
@@ -354,8 +355,8 @@ struct DoTask: Record, Identifiable {
         DoTask(fields: [
             "id": .string(Format.newID()), "revision": 1, "updatedAt": .string(ISODate.format(now)), "updatedBy": .string(device),
             "createdAt": .string(ISODate.format(now)), "projectId": .optional(projectId), "sectionId": .null, "parentId": .null,
-            "content": .string(content), "description": .null, "priority": 4, "dueDate": .null, "dueTime": .null, "recurrence": .null,
-            "recurrenceText": .null, "deadlineDate": .null, "labels": .array([]), "isCompleted": false, "completedAt": .null, "sortOrder": 0,
+            "content": .string(content), "description": .null, "priority": 4, "dueDate": .null, "dueTime": .null, "durationMinutes": .null,
+            "recurrence": .null, "recurrenceText": .null, "deadlineDate": .null, "labels": .array([]), "isCompleted": false, "completedAt": .null, "sortOrder": 0,
             "assigneeId": .null, "assigneeName": .null, "source": "Mobile", "comments": .array([]), "completions": .array([]),
             "formatVersion": .int(Int64(Format.version)),
         ])

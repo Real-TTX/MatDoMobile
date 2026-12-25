@@ -2,8 +2,8 @@ import MatKit
 import SwiftUI
 
 /// "Planen": the date of a task – one sheet for the swipe, the long press and the page of a task, as MatDo's panel of a date (`_DuePop`, `pick.js`)
-/// and Todoist's scheduler. The quick days with the day they mean (a tap takes it at once), "No date", the month to pick any day, the time and the
-/// repetition (MatDo's presets and a rule of one's own) – those with "Done". A new day keeps the time; a repeating task moves only this occurrence
+/// and Todoist's scheduler. The quick days with the day they mean (a tap takes it at once), "No date", the month to pick any day, the time, how
+/// long it takes and the repetition (MatDo's presets and a rule of one's own) – those with "Done". A new day keeps the time; a repeating task moves only this occurrence
 /// (`Schedule.resolve`). For several tasks at once (`many`: Heute › Überfällig › "Verschieben") only the day – each task keeps its own time and
 /// repetition (`Schedule.moved`) – and no day is marked as the current one.
 struct ScheduleSheet: View {
@@ -13,13 +13,22 @@ struct ScheduleSheet: View {
     let title: String?
     let original: DueValue
     let many: Bool
+    /// This occurrence of a repeating task was moved to that time in the timeline, just this once.
+    let plannedAt: LocalTime?
+    /// The list keeps how long a task takes (`ListStore.plansDays`).
+    let durations: Bool
     let onDone: (DueValue) -> Void
     @State private var value: DueValue
 
-    init(title: String? = nil, value: DueValue, many: Bool = false, onDone: @escaping (DueValue) -> Void) {
+    /// How long a task takes, as MatDo offers it (`DuePopModel.Durations`), in minutes.
+    static let lengths = [5, 10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480]
+
+    init(title: String? = nil, value: DueValue, many: Bool = false, plannedAt: LocalTime? = nil, durations: Bool = true, onDone: @escaping (DueValue) -> Void) {
         self.title = title
         original = value
         self.many = many
+        self.plannedAt = plannedAt
+        self.durations = durations
         self.onDone = onDone
         _value = State(initialValue: value)
     }
@@ -33,7 +42,7 @@ struct ScheduleSheet: View {
                     }
 
                     Button {
-                        commit(DueValue())
+                        commit(DueValue(minutes: value.minutes))
                     } label: {
                         HStack {
                             Label("No date", systemImage: "calendar.badge.minus")
@@ -97,6 +106,20 @@ struct ScheduleSheet: View {
                 DatePicker("Time", selection: Binding(get: { (value.date ?? today).date(time: current) }, set: { value.time = LocalTime.now($0) }),
                            displayedComponents: .hourAndMinute)
             }
+
+            if durations {
+                Picker(selection: $value.minutes) {
+                    Text("Not set").tag(Int?.none)
+                    ForEach(lengths, id: \.self) { Text(DayText.duration($0)).tag(Int?.some($0)) }
+                } label: {
+                    Label("Duration", systemImage: "hourglass")
+                }
+                .accessibilityIdentifier("scheduleDuration")
+            }
+        } footer: {
+            if let plannedAt, value.date == original.date, value.time == original.time {
+                Text("Only this time at \(DayText.time(plannedAt))")
+            }
         }
 
         Section {
@@ -118,9 +141,12 @@ struct ScheduleSheet: View {
         }
     }
 
+    /// Those offered, and the one the task has (a text or the timeline may say any).
+    private var lengths: [Int] { Set(Self.lengths + [original.minutes, value.minutes].compactMap { $0 }).sorted() }
+
     private func quickRow(_ quick: Schedule.Quick, _ date: LocalDate) -> some View {
         Button {
-            commit(DueValue(date: date, time: value.time, rule: value.rule))
+            commit(DueValue(date: date, time: value.time, rule: value.rule, minutes: value.minutes))
         } label: {
             HStack {
                 Label(quick.title, systemImage: quick.icon)
@@ -186,7 +212,7 @@ struct TaskActionsHost: ViewModifier {
         content
             .environment(\.taskActions, TaskActions(schedule: { scheduling = store.task($0) }, delete: { deleting = $0 }))
             .sheet(item: $scheduling) { task in
-                ScheduleSheet(title: task.content, value: DueValue(task)) { value in
+                ScheduleSheet(title: task.content, value: DueValue(task), plannedAt: task.isPlannedOnce ? task.time : nil, durations: store.plansDays) { value in
                     store.update(task.id, Schedule.changes(task, to: value))
                 }
             }

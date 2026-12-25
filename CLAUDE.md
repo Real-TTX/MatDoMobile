@@ -57,7 +57,8 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   times of MatDo, pure arithmetic (`dayNumber` as .NET's); "today" is the Gregorian day whatever calendar the iPhone shows (`Calendar.gregorian` – never read
   the parts of a date with `Calendar.current`: 2569). `ListData` = a list (projects, labels, tasks, settings) with MatDo's rules of a check-off
   (`TaskService.CompleteAsync`: a repeating task moves on with its deadline, opens its sub-tasks, is completed past its end; every check-off a `completions`
-  entry, newest first, 100 at most), reopen (the newest one back), delete and move (sub-tasks along), `setDue` (none clears time and repetition).
+  entry, newest first, 100 at most), reopen (the newest one back), delete and move (sub-tasks along), `setDue` (none clears time and repetition), `planned(on:at:)`
+  (`DayPlan.swift`, = `TaskRules.Plan`: below, "The timeline of Heute").
   `Merge.merge(base:mine:theirs:)` = CONCEPT.md › Conflicts (what this save changed against its base wins, the rest from the newer version, `comments`/
   `completions` by their ids).
 - **Parser** (`Shared/Parsing`): `QuickAddParser` and `Recurrence` are PORTS of MatDo's domain package **MatDo.Domain** (MatDo `src/MatDo.Domain`:
@@ -174,6 +175,16 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   typed comment along, Cancel asks before it drops something, a swipe down does nothing then (the date with `ScheduleSheet` into
   the draft; deadline, priority, labels, project/section/parent, the assignee of a MatDo team project via `projects/{id}/members`, sub-tasks,
   comments – only one's own can be deleted (`authorId`) –, history, "Reihum": `RotationPicker`, the field `rotation`). Whatever cannot be taken back asks first: a task, a comment, a section, a label, a keyword, a project. `CompletedView` (Erledigt) lists the check-offs; the newest one of a task can be taken back. MatDo's feed has only the tasks completed in the last 30 days: "Ältere laden" at the end of Erledigt (all or of a project) reads the rest from `tasks/completed` (`CompletedHistory`: kept in the page only, needs the network). A list says the first task only when it is read and really empty (`emptyText`), "Noch nicht geladen" with "Erneut versuchen" before that (`NotLoadedView`).
+- **How long a task takes and the timeline of Heute** (25.12.2026; MatDo.Domain 1.4, as MatDo's web and Desktop): `DoTask.durationMinutes` (1–1440, also without
+  a date; `ScheduleSheet` offers `DayPlan`'s steps, the quick add reads "30 Min." and "9–10:30") and `plannedAt` (the time of just this occurrence of a repeating task,
+  valid only on its date). **Where a task stands is `task.time`**, never `dueTime` alone (rows, order, calendar, reminders, widgets, Siri); every other change of date, time
+  or rule ends `plannedAt`. `Shared/Model/DayPlan.swift` is a PORT of MatDo.Domain's `DayPlan` (the scale: an hour with tasks is higher than a free one; columns, free
+  time), held to it by `DomainFixtureTests` (`dayplan.json`). `DayTimelineView` (Heute, `DayLookPicker` beside the title, `today.layout` of this iPhone): what is overdue or
+  has no time above the day (wide: at its left), a task dragged with `TaskDragSource` onto the day (`DayDrop`: the frame shows the quarter of an hour; `EdgeScroller`
+  scrolls at the edges, a drag of iOS does not) = `ListStore.plan` (a repeating task just this once – a note says so –, a team task nobody has becomes the person's), back
+  out = no time; the lower edge = `durationMinutes`; free time opens the quick add at that time; VoiceOver has actions for all of it. A MatDo server without the feature
+  `duration` is offered neither length nor timeline (`ListStore.plansDays`). `MATDO_DAY=1` fills the demo list's day. Tests `DayTimelineTests`, tour
+  `TimelineScreenshotTests` (60–71, iPhone and iPad; `carry` lifts a task again when XCUITest's long press opened the menu instead).
 - **iPad** (`App/Views/DoSplitView.swift`): wide, `MainView` shows `DoSplitView` – `DoSidebar` (a `List(selection:)` of `DoPage`: Heute and Eingang with
   their badges, Demnächst, Suche; the sections Projekte – every project, personal then by team, `ProjectRow` –, Labels, Filter – the presets and
   Erledigt – folded by `Section(isExpanded:)`, kept in `sidebar.projects|labels|filters`; "Alle Projekte" = `ProjectsView` with teams and archive; the

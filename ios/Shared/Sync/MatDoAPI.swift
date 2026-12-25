@@ -161,6 +161,7 @@ struct ParsePreview: Equatable, Sendable {
     var content = ""
     var dueDate: LocalDate?
     var dueTime: LocalTime?
+    var durationMinutes: Int?
     var recurrence: String?
     var recurrenceText: String?
     var priority: Int?
@@ -175,6 +176,7 @@ struct ParsePreview: Equatable, Sendable {
         content = json["content"]?.string ?? ""
         dueDate = json["dueDate"]?.string.flatMap(LocalDate.init(iso:))
         dueTime = json["dueTime"]?.string.flatMap { LocalTime(text: $0) }
+        durationMinutes = json["durationMinutes"]?.int.map(Int.init)
         recurrence = json["recurrence"]?.string
         recurrenceText = json["recurrenceText"]?.string
         priority = json["priority"]?.int.map(Int.init)
@@ -197,6 +199,7 @@ struct ParsePreview: Equatable, Sendable {
         content = result.title
         dueDate = result.dueDate
         dueTime = result.dueTime
+        durationMinutes = result.durationMinutes
         recurrence = result.recurrence
         recurrenceText = result.recurrenceText
         priority = result.priority

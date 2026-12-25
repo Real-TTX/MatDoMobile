@@ -133,9 +133,7 @@ struct KeywordsView: View {
         if let section = result.section { parts.append("/" + section) }
         parts += result.labels.map { "@" + $0 }
         if let priority = result.priority { parts.append("p\(priority)") }
-        if let due = result.dueDate {
-            parts.append(DayText.short(due) + (result.dueTime.map { " " + DayText.time($0) } ?? ""))
-        }
+        if let due = DayText.due(result.dueDate, result.dueTime, result.durationMinutes, today: .today()) { parts.append(due) }
 
         if let deadline = result.deadline { parts.append("{" + DayText.short(deadline) + "}") }
         if let description = result.description { parts.append(String(localized: "“\(description)”")) }

@@ -23,7 +23,7 @@ extension ReminderSubject {
     /// The task is still open on that day and at that time.
     func isStill(_ task: DoTask?) -> Bool {
         guard let task, !task.isCompleted else { return false }
-        return task.dueDate == due && task.dueTime == time
+        return task.dueDate == due && task.time == time
     }
 }
 
@@ -105,7 +105,7 @@ struct ReminderPlan {
     }
 
     private static func reminder(_ task: DoTask, of list: List, _ minutesBefore: Int, _ now: Date, _ said: Set<ReminderSubject>) -> Item? {
-        guard let due = task.dueDate, let time = task.dueTime else { return nil }
+        guard let due = task.dueDate, let time = task.time else { return nil }
         let subject = ReminderSubject(list: list.id, task: task.id, due: due, time: time)
         let moment = due.date(time: time)
         var at = moment.addingTimeInterval(-Double(minutesBefore) * 60)

@@ -371,7 +371,7 @@ enum DemoCloud {
 
         var order = 0
         @discardableResult
-        func task(_ content: String, _ project: DoProject, section: DoSection? = nil, parent: DoTask? = nil, due: Int? = nil, time: LocalTime? = nil,
+        func task(_ content: String, _ project: DoProject, section: DoSection? = nil, parent: DoTask? = nil, due: Int? = nil, time: LocalTime? = nil, minutes: Int? = nil,
                   priority: Int = 4, labels: [DoLabel] = [], recurrence: String? = nil, recurrenceText: String? = nil, deadline: Int? = nil,
                   description: String? = nil, completed: Date? = nil) -> DoTask {
             var t = DoTask.new(content: content, projectId: project.id, by: device, now: now)
@@ -379,6 +379,7 @@ enum DemoCloud {
             t.parentId = parent?.id
             t.dueDate = due.map { today.adding(days: $0) }
             t.dueTime = time
+            if minutes != nil { t.durationMinutes = minutes }
             t.priority = priority
             t.labels = labels.map(\.id)
             t.recurrence = recurrence
@@ -418,6 +419,16 @@ enum DemoCloud {
         // one done today, however early it is, and one yesterday
         task("Rechnung bezahlt", work, due: -1, completed: max(today.date(), now.addingTimeInterval(-600)))
         task("Geschenk besorgt", inbox, completed: today.adding(days: -1).date(time: LocalTime(17, 0)))
+
+        // MATDO_DAY=1: a full day for the timeline
+        if ProcessInfo.processInfo.environment["MATDO_DAY"] == "1" {
+            task("Team-Meeting", work, due: 0, time: LocalTime(9, 0), minutes: 60, priority: 3, recurrence: "wd", recurrenceText: "jeden Werktag")
+            task("Bericht für Anna", work, due: 0, time: LocalTime(9, 30), minutes: 90, priority: 1, labels: [urgent])
+            task("Mittagessen mit Jonas", inbox, due: 0, time: LocalTime(12, 30), minutes: 45)
+            task("Hecke gießen", home, due: 0, time: LocalTime(16, 0), minutes: 30)
+            task("Rechnungen prüfen", work, due: 0, minutes: 45, priority: 2)
+            task("Paket abholen", inbox, due: 0, minutes: 15)
+        }
 
         for project in data.projects.values {
             cloud.put("projects", project.id, project.json, updatedAt: now, source: device)

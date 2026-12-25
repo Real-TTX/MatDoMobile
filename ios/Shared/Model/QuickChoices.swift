@@ -7,6 +7,8 @@ import MatKit
 struct QuickChoices: Equatable {
     /// The date with its time and repetition from the schedule sheet – `DueValue()` = no date.
     var due: DueValue?
+    /// How long it takes was changed there, too; else what the text says of it goes on to count.
+    var minutesChosen = false
     var priority: Int?
     var labelIds: [String] = []
     var projectId: String?
@@ -21,6 +23,10 @@ struct QuickChoices: Equatable {
         var kinds = off
         if due != nil {
             kinds.formUnion([.date, .time, .recurrence])
+        }
+
+        if minutesChosen {
+            kinds.insert(.duration)
         }
 
         if priority != nil {
@@ -83,7 +89,11 @@ struct QuickChoices: Equatable {
             changes["sectionId"] = .optional(sectionId)
         }
 
-        if let due {
+        if var due {
+            if !minutesChosen, let read = task.durationMinutes {
+                due.minutes = read
+            }
+
             changes.merge(Schedule.changes(task, to: due)) { _, new in new }
         }
 

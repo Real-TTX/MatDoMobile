@@ -230,6 +230,11 @@ struct ListData: Codable, Equatable, Sendable {
             task.recurrenceText = nil
         }
 
+        // the time of just this occurrence was of the day before
+        if task.fields["plannedAt"] != nil {
+            task.plannedAt = nil
+        }
+
         task.stamp(by: device, at: now)
         tasks[id] = task
         return [id]

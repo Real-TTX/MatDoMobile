@@ -3,6 +3,8 @@ import Foundation
 /// What the parser finds in a text: the kind and where it stands (for the marks in the quick add).
 enum TokenKind: String, CaseIterable, Codable, Sendable {
     case date, time, recurrence, project, section, label, priority, deadline, description
+    /// How long the task takes ("30 Min.", "1,5 Std."); a span of time ("9–10:30 Uhr") is a `time` that carries its length.
+    case duration
 
     /// MatDo's `parse` answers the kinds as names (`Date`, `Time` …); either case is read.
     init?(name: String) {
@@ -49,6 +51,8 @@ struct ParseResult: Equatable, Sendable {
     var priority: Int?
     var dueDate: LocalDate?
     var dueTime: LocalTime?
+    /// How long the task takes, in minutes: said ("30 Min.") or the length of a span ("9–10:30 Uhr").
+    var durationMinutes: Int?
     var recurrence: String?
     var recurrenceText: String?
     var deadline: LocalDate?
@@ -58,7 +62,8 @@ struct ParseResult: Equatable, Sendable {
 
 /// The quick add: reads a task from one line of text, like Todoist does, in German and English – a port of MatDo's
 /// `Services/Parsing/QuickAddParser.cs` (change both; `QuickAddParserTests` carries MatDo's cases).
-/// `Milch kaufen morgen um 17 Uhr #Einkauf @laden p2`, `Projekt EIMER Angebot schreiben übermorgen 9:30 Priorität 1` (keywords from the settings).
+/// `Milch kaufen morgen um 17 Uhr #Einkauf @laden p2`, `Projekt EIMER Angebot schreiben übermorgen 9:30 Priorität 1` (keywords from the settings),
+/// `Bericht morgen 9–10:30`, `Wohnung putzen 45 Min.`.
 /// Every finding claims a part of the text; the parts are found from left to right, a longer one wins at the same place, and of each kind only the first
 /// counts (labels: all). What is not claimed is the title. Pure: everything it needs is in the `ParseContext`.
 enum QuickAddParser {
@@ -72,7 +77,7 @@ enum QuickAddParser {
     private static let dayParts = "früh|frueh|morgens|vormittags?|mittags?|nachmittags?|abends?|nachts?|morning|noon|afternoon|evening|night|tonight"
 
     private enum Slot: Hashable {
-        case date, time, project, section, priority, deadline, description, recurrence, until, fromDone
+        case date, time, project, section, priority, deadline, description, recurrence, until, fromDone, duration
     }
 
     private final class Candidate {
@@ -86,6 +91,7 @@ enum QuickAddParser {
         var name: String?
         var isNew = false
         var priority: Int?
+        var minutes: Int?
 
         var end: Int { start + length }
 
@@ -123,6 +129,7 @@ enum QuickAddParser {
         recurrenceOptions(text, ctx, &candidates)
         dates(text, ctx, &candidates)
         times(text, ctx, &candidates)
+        durations(text, &candidates)
         deadlines(text, ctx, &candidates)
 
         // the end date and "after completion" belong to a repeat: without one they are not taken (the date is then the due date)
@@ -236,6 +243,10 @@ enum QuickAddParser {
 
             if let time = c.time {
                 r.dueTime = time
+            }
+
+            if let minutes = c.minutes {
+                r.durationMinutes = minutes
             }
         }
     }
@@ -851,7 +862,61 @@ enum QuickAddParser {
     // halb vier (= 3:30)
     private static let halfTime = NetRegex(B + #"(?:um\s+)?halb\s+(?<h>\d{1,2}|eins|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf)"# + suffix + E)
 
+    // 9-10:30, 9–10 Uhr, von 9 bis 10:30 Uhr, 2-3pm, from 9 to 11 am
+    private static let timeSpan = NetRegex(
+        B + #"(?:(?<from>von|from)\s+|(?<lead>um|gegen|ab|at|@)\s*)?(?<h1>\d{1,2})(?:[:.](?<min1>\d{2}))?(?:\s*(?<ampm1>am|pm|a\.m\.|p\.m\.))?(?:\s*(?<uhr1>uhr|h)(?![\p{L}\p{N}_]))?"#
+            + #"(?:\s*[-–—]\s*|\s+(?:bis|to|till|until)\s+)(?:um\s+)?(?<h2>\d{1,2})(?:[:.](?<min2>\d{2}))?"# + suffix + E)
+
+    /// A bare "2h" is a length, a bare "15h" a time of day ("um 2h" is one too).
+    private static let longestBareHours = 6
+
+    /// A span of time: the task starts at its first time and takes until the second. Two bare numbers are none ("3-4 Äpfel"): one side needs a colon, "Uhr" or
+    /// am/pm, or the span starts with "um" – or says "von 9 bis 11" in a text that names a day too.
+    private static func timeSpans(_ text: String, _ list: inout [Candidate]) {
+        let units = Array(text.utf16)
+        let hasDay = list.contains { $0.slots.contains(.date) || $0.slots.contains(.recurrence) }
+        for m in timeSpan.matches(text) {
+            let h1 = int(m, "h1")
+            let h2 = int(m, "h2")
+            func colon(_ group: String) -> Bool { m.groupIndex(group).map { $0 > 0 && units[$0 - 1] == 0x3A } ?? false }
+            var clock = colon("min1") || colon("min2") || m.has("lead") || m.has("ampm1") || m.has("ampm")
+            clock = clock || says(m, "uhr1", "uhr") || says(m, "uhr", "uhr") || says(m, "uhr", "o'clock") || says(m, "uhr", "oclock")
+            // "1-2h" is a guess of the length
+            clock = clock || ((m.has("uhr1") || m.has("uhr")) && (h1 > longestBareHours || h2 > longestBareHours))
+            if !clock && !(m.has("from") && hasDay) {
+                continue
+            }
+
+            let min1 = m.has("min1") ? int(m, "min1") : 0
+            // "2-3pm", "7 bis 9 abends": the half of the day counts for both, unless the start is then after the end ("11-1pm")
+            var start = makeTime(h1, min1, m.has("ampm1") ? m.group("ampm1") : m.group("ampm"), m.group("part"))
+            guard let end = makeTime(h2, m.has("min2") ? int(m, "min2") : 0, m.group("ampm"), m.group("part")) else {
+                continue
+            }
+
+            if let first = start, first > end, !m.has("ampm1"), m.has("ampm") || m.has("part") {
+                start = makeTime(h1, min1, "", "")
+            }
+
+            guard let start, start != end else {
+                continue
+            }
+
+            // over midnight too: 22–1 Uhr is three hours
+            let minutes = (end.minutes - start.minutes + 1440) % 1440
+            let c = Candidate(kind: .time, start: m.index, length: m.length, slot: .time, time: start)
+            c.minutes = minutes
+            c.slots.insert(.duration)
+            list.append(c)
+        }
+    }
+
+    private static func says(_ m: NetMatch, _ group: String, _ word: String) -> Bool {
+        m.has(group) && m.group(group).caseInsensitiveCompare(word) == .orderedSame
+    }
+
     private static func times(_ text: String, _ ctx: ParseContext, _ list: inout [Candidate]) {
+        timeSpans(text, &list)
         let units = Array(text.utf16)
         for m in clockTime.matches(text) {
             let leadText = m.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -861,6 +926,11 @@ enum QuickAddParser {
 
             // a bare number is not a time ("3 Äpfel"); "15.30" only with "um" or "Uhr" (it could be a date or an amount)
             if !(colon || hasLead || m.has("uhr") || m.has("ampm")) {
+                continue
+            }
+
+            // "2h" is how long it takes, not two in the morning
+            if !hasLead && !hasMinutes && says(m, "uhr", "h") && !m.has("part") && int(m, "h") <= longestBareHours {
                 continue
             }
 
@@ -880,6 +950,66 @@ enum QuickAddParser {
             if let time = makeTime(h == 0 ? 23 : h - 1, 30, m.group("ampm"), m.group("part")) {
                 list.append(Candidate(kind: .time, start: m.index, length: m.length, slot: .time, time: time))
             }
+        }
+    }
+
+    // MARK: - how long it takes
+
+    private static let minuteWords = "(?:minuten|minutes|minute|mins?)"
+    private static let hourWords = "(?:stunden|stunde|std|hours?|hrs?|h)"
+
+    /// The longest length a text can say, in minutes ("24h Service" is a name, not a length).
+    private static let longestSaid = 720
+
+    // 30 Min., 45min, 2 Stunden, 1,5 Std., 1 Std. 30 Min., 1h30, eine halbe Stunde, anderthalb Stunden, für 20 Minuten, 2 hours long
+    private static let durationRegex: NetRegex = {
+        let lead = #"(?:(?:für|fuer|for|dauer|duration)\s*:?\s+)?(?:(?:ca\.|ca|circa|etwa|ungefähr|about)\s+)?"#
+        let ways = [
+            #"(?<h>\d{1,2})\s*"# + hourWords + #"\.?\s*(?:(?:und|and)\s+)?(?<m>\d{1,2})\s*(?:"# + minuteWords + "|m)",
+            #"(?<h>\d{1,2})h(?<m>\d{2})"#,
+            #"(?<whole>\d{1,2})[.,](?<part>25|5|50|75)\s*"# + hourWords,
+            #"(?<quarter>(?:eine\s+)?viertelstunde|(?:a\s+)?quarter\s+of\s+an\s+hour)"#,
+            #"(?<half>(?:eine\s+)?halbe\s+stunde|half\s+an\s+hour|(?:a\s+)?half\s+hour)"#,
+            #"(?<three>(?:eine\s+)?dreiviertelstunde)"#,
+            #"(?<onehalf>(?:anderthalb|eineinhalb)\s+stunden|(?:an|one)\s+hour\s+and\s+a\s+half|one\s+and\s+a\s+half\s+hours)"#,
+            number + #"\s*(?:(?<minutes>"# + minuteWords + ")|(?<hours>" + hourWords + "))",
+        ]
+        return NetRegex(B + lead + "(?:" + ways.joined(separator: "|") + ")" + E + #"(?:(?<=min|mins|std|hr|hrs)\.)?(?:\s+(?:lang|long)"# + E + ")?")
+    }()
+
+    // "in 10 Minuten" is a moment, "alle 2 Stunden" a repeat, "nach 30 Minuten" a part of the sentence
+    private static let notLongBefore = NetRegex(
+        B + #"(?:in|innerhalb\s+von|binnen|alle|jede|jeder|jeden|every|each|vor|nach|within|after|before|ab|seit|since|bis|until|per|pro)\s+$"#)
+    private static let notLongAfter = NetRegex(
+        #"^(?:-[\p{L}\p{N}]|\s+(?:vor|nach|vorher|nachher|danach|davor|später|spaeter|before|after|ago|earlier|later)"# + E + ")")
+
+    private static func durations(_ text: String, _ list: inout [Candidate]) {
+        let ns = text as NSString
+        for m in durationRegex.matches(text) {
+            let minutes: Int
+            if m.has("m") {
+                minutes = int(m, "h") * 60 + int(m, "m")
+            } else if m.has("whole") {
+                minutes = int(m, "whole") * 60 + (m.group("part") == "25" ? 15 : m.group("part") == "75" ? 45 : 30)
+            } else if m.has("quarter") {
+                minutes = 15
+            } else if m.has("half") {
+                minutes = 30
+            } else if m.has("three") {
+                minutes = 45
+            } else if m.has("onehalf") {
+                minutes = 90
+            } else {
+                minutes = (numberValue(m.group("n")) ?? 0) * (m.has("hours") ? 60 : 1)
+            }
+
+            if !(1...longestSaid).contains(minutes) || !notLongBefore.matches(ns.substring(to: m.index)).isEmpty || !notLongAfter.matches(ns.substring(from: m.end)).isEmpty {
+                continue
+            }
+
+            let c = Candidate(kind: .duration, start: m.index, length: m.length, slot: .duration)
+            c.minutes = minutes
+            list.append(c)
         }
     }
 

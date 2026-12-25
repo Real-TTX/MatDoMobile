@@ -32,6 +32,7 @@ final class DomainFixtureTests: XCTestCase {
             XCTAssertEqual(r.priority, expect["priority"] as? Int, label)
             XCTAssertEqual(r.dueDate?.iso, expect["dueDate"] as? String, label)
             XCTAssertEqual(r.dueTime?.text, expect["dueTime"] as? String, label)
+            XCTAssertEqual(r.durationMinutes, expect["durationMinutes"] as? Int, label)
             XCTAssertEqual(r.recurrence, expect["recurrence"] as? String, label)
             XCTAssertEqual(r.recurrenceText, expect["recurrenceText"] as? String, label)
             XCTAssertEqual(r.deadline?.iso, expect["deadline"] as? String, label)
@@ -114,6 +115,74 @@ final class DomainFixtureTests: XCTestCase {
                 let items = (want["items"] as? [[String: Any]] ?? []).map { "\($0["id"] as? String ?? "")\(($0["occurrence"] as? Bool) == true ? "*" : "")" }
                 XCTAssertEqual(got.items.map { "\($0.task.id)\($0.occurrence ? "*" : "")" }, items, label)
             }
+        }
+    }
+
+    // MARK: the timeline of a day (MatDo.Domain 1.4)
+
+    func testDayPlanFixtures() throws {
+        let file = try JSONDecoder().decode(JSONValue.self, from: MatDoFixtures.data("dayplan"))
+        let today = try XCTUnwrap(file["today"]?.string.flatMap { LocalDate(iso: $0) })
+        func day(_ value: JSONValue?) throws -> LocalDate { try XCTUnwrap(value?.string.flatMap { LocalDate(iso: $0) }) }
+        func task(_ item: JSONValue) -> DoTask {
+            var fields: [String: JSONValue] = [:]
+            for key in ["recurrence", "dueDate", "dueTime", "plannedAt"] {
+                fields[key] = item[key]
+            }
+
+            return DoTask(fields: fields)
+        }
+
+        for item in try XCTUnwrap(file["places"]?.array) {
+            let name = "place: \(item["name"]?.string ?? "")"
+            let t = task(item)
+            XCTAssertEqual(DayPlan.place(of: t, on: try day(item["day"]), today: today).rawValue, item["place"]?.string, name)
+            XCTAssertEqual(t.time?.text, item["time"]?.string, name)
+        }
+
+        for item in try XCTUnwrap(file["moves"]?.array) {
+            let name = "move: \(item["name"]?.string ?? "")"
+            let moved = task(item).planned(on: try day(item["day"]), at: item["to"]?.string.flatMap { LocalTime(text: $0) })
+            XCTAssertEqual(moved.dueDate?.iso, item["expect"]?["dueDate"]?.string, name)
+            XCTAssertEqual(moved.dueTime?.text, item["expect"]?["dueTime"]?.string, name)
+            XCTAssertEqual(moved.plannedAt?.text, item["expect"]?["plannedAt"]?.string, name)
+        }
+
+        for item in try XCTUnwrap(file["layouts"]?.array) {
+            let name = "layout: \(item["name"]?.string ?? "")"
+            let rows = (item["rows"]?.array ?? []).enumerated().map { (index: $0.offset, span: DaySpan(start: Int($0.element["start"]?.int ?? -1), minutes: $0.element["minutes"]?.int.map(Int.init))) }
+            let layout = DayPlan.layout(rows, now: item["now"]?.int.map(Int.init)) { $0.span }
+            let expect = try XCTUnwrap(item["expect"])
+            func number(_ value: JSONValue?) -> Double { value?.double ?? -1 }
+            XCTAssertEqual(layout.from, expect["from"]?.int.map(Int.init), name)
+            XCTAssertEqual(layout.to, expect["to"]?.int.map(Int.init), name)
+            XCTAssertEqual(layout.height, number(expect["height"]), accuracy: 0.001, name)
+            let blocks = expect["blocks"]?.array ?? []
+            XCTAssertEqual(layout.blocks.count, blocks.count, name)
+            for (got, want) in zip(layout.blocks, blocks) {
+                XCTAssertEqual([got.row.index, got.span.start, got.span.end, got.column, got.columns].map(Int64.init),
+                               ["row", "start", "end", "column", "columns"].map { want[$0]?.int ?? -1 }, name)
+                XCTAssertEqual(got.top, number(want["top"]), accuracy: 0.001, name)
+                XCTAssertEqual(got.height, number(want["height"]), accuracy: 0.001, name)
+            }
+
+            let gaps = expect["gaps"]?.array ?? []
+            XCTAssertEqual(layout.gaps.count, gaps.count, name)
+            for (got, want) in zip(layout.gaps, gaps) {
+                XCTAssertEqual([got.start, got.end].map(Int64.init), ["start", "end"].map { want[$0]?.int ?? -1 }, name)
+                XCTAssertEqual(got.top, number(want["top"]), accuracy: 0.001, name)
+                XCTAssertEqual(got.height, number(want["height"]), accuracy: 0.001, name)
+            }
+
+            for at in expect["at"]?.array ?? [] {
+                XCTAssertEqual(layout.minute(at: number(at["top"])), at["minute"]?.int.map(Int.init), "\(name) at \(number(at["top"]))")
+            }
+        }
+
+        // the words follow the language the tests run in
+        let german = Bundle.main.preferredLocalizations.first == "de"
+        for item in try XCTUnwrap(file["lengths"]?.array) {
+            XCTAssertEqual(DayText.duration(Int(try XCTUnwrap(item["minutes"]?.int))), item[german ? "de" : "en"]?.string)
         }
     }
 

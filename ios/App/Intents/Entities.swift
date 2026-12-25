@@ -67,7 +67,7 @@ struct TaskEntity: AppEntity, Identifiable {
         let projectName = store.projectName(task.projectId)
         var parts: [String] = []
         if let date = task.dueDate {
-            parts.append([DayText.short(date, today: today), task.dueTime.map { DayText.time($0) }].compactMap { $0 }.joined(separator: " "))
+            parts.append([DayText.short(date, today: today), task.time.map { DayText.time($0) }].compactMap { $0 }.joined(separator: " "))
         }
 
         parts.append(projectName)
@@ -75,7 +75,7 @@ struct TaskEntity: AppEntity, Identifiable {
         id = EntityID.make(store.connection.id, task.id)
         subtitle = parts.joined(separator: " · ")
         title = task.content
-        due = task.dueDate.map { $0.date(time: task.dueTime) }
+        due = task.dueDate.map { $0.date(time: task.time) }
         project = projectName
         list = store.connection.name
         priority = TaskPriority(task.priority)

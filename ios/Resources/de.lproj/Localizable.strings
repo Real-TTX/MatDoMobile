@@ -141,6 +141,26 @@
 /* Datum und Wiederholung */
 "Time" = "Uhrzeit";
 "Repeat" = "Wiederholen";
+"Duration" = "Dauer";
+"Not set" = "Offen";
+"%lld min" = "%lld Min.";
+"%lld h" = "%lld Std.";
+"%lld h %lld min" = "%1$lld Std. %2$lld Min.";
+"Only this time at %@" = "Nur diesmal um %@";
+"only this time" = "nur diesmal";
+
+/* Zeitleiste */
+"Timeline" = "Zeitleiste";
+"No time" = "Ohne Uhrzeit";
+"drag into the day" = "in den Tag ziehen";
+"No tasks without a time." = "Keine Aufgaben ohne Uhrzeit.";
+"%@ free" = "%@ frei";
+"Add a task at %@" = "Aufgabe um %@ hinzufügen";
+"Now yours: “%@”" = "Jetzt deine Aufgabe: „%@“";
+"15 minutes earlier" = "15 Minuten früher";
+"15 minutes later" = "15 Minuten später";
+"15 minutes shorter" = "15 Minuten kürzer";
+"15 minutes longer" = "15 Minuten länger";
 "Never" = "Nie";
 "Own rule" = "Eigene Regel";
 "Interval: %lld" = "Abstand: %lld";
