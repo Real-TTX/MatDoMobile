@@ -11,6 +11,8 @@ final class DayTimelineTests: XCTestCase {
     private let today = LocalDate(2026, 10, 19)!
     private let nine = LocalTime(9, 0)!
     private let two = LocalTime(14, 0)!
+    /// The clock of the lists: "15 Uhr" is today whenever the tests run.
+    private var ten: Date { today.date(time: LocalTime(10, 0)!) }
 
     override func setUp() async throws {
         matdo = FakeMatDo()
@@ -25,12 +27,14 @@ final class DayTimelineTests: XCTestCase {
         let connection = Connection(id: "day", kind: .matdo, name: "Firma", server: "https://\(host)", accountName: "Admin")
         let store = ListStore(connection: connection, session: FakeServerProtocol.session(), folder: nil, token: { "mdo_test" })
         store.today = { self.today }
+        store.now = { self.ten }
         return store
     }
 
     private func local() -> ListStore {
         let store = ListStore(connection: .local(name: "Mein iPhone"), folder: nil, token: { nil })
         store.today = { self.today }
+        store.now = { self.ten }
         return store
     }
 
