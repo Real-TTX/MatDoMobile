@@ -356,8 +356,10 @@ enum PartingText {
          String(localized: "On the server you sign it out under Settings › Connected apps.")].joined(separator: " ")
     }
 
-    static func cloud(waiting: Int) -> String {
-        [waiting > 0 ? String(localized: "\(waiting) changes have not reached MatCloud and would be lost.") : nil, String(localized: "In MatCloud the list stays.")]
+    /// - Parameter hasFiles: attachments of before the sync, which are only on this iPhone.
+    static func cloud(waiting: Int, hasFiles: Bool = false) -> String {
+        [waiting > 0 ? String(localized: "\(waiting) changes have not reached MatCloud and would be lost.") : nil, String(localized: "In MatCloud the list stays."),
+         hasFiles ? String(localized: "The attachments would be lost.") : nil]
             .compactMap { $0 }.joined(separator: " ")
     }
 }
@@ -459,7 +461,7 @@ struct LocalListView: View {
             }
         } message: {
             if current.syncsWithCloud {
-                Text(verbatim: PartingText.cloud(waiting: store?.pending ?? 0))
+                Text(verbatim: PartingText.cloud(waiting: store?.pending ?? 0, hasFiles: store?.files.hasFiles ?? false))
             } else {
                 Text("\(open) tasks") + Text(verbatim: " · ") + Text("This cannot be undone.")
             }

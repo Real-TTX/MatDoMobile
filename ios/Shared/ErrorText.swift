@@ -20,6 +20,22 @@ enum ErrorText {
         }
     }
 
+    /// Why a file was not attached: a rule of the attachments, or the server's own words.
+    static func of(attaching error: Error) -> String {
+        if let problem = error as? AttachmentProblem { return problem.localizedDescription }
+        if let answer = error as? MatAPIError {
+            if answer.status == 404 { return AttachmentProblem.noTask.localizedDescription }
+            if answer.hasOwnMessage { return answer.message }
+        }
+
+        return of(error) ?? AttachmentProblem.unreadable.localizedDescription
+    }
+
+    /// Why an attachment is not shown.
+    static func of(opening error: Error) -> String {
+        (error as? AttachmentProblem)?.localizedDescription ?? of(error) ?? AttachmentProblem.unreadable.localizedDescription
+    }
+
     /// While connecting to `server`: its address itself may be wrong. `service` is what should answer there (its name, "MatCloud").
     static func connecting(_ error: Error, to server: URL, service: String = "MatDo") -> String? {
         switch MatProblem(error) {

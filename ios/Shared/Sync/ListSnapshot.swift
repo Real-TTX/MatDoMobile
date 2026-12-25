@@ -21,6 +21,8 @@ struct ListSnapshot: Codable, Equatable, Sendable {
     /// Calls that make MatDo itself stumble time and again, and what needs them: they wait here, so that the queue goes on without them, and are tried again at
     /// the next start (`StuckCalls.swift`).
     var stuck: [PendingOp] = []
+    /// The files that are not at MatDo yet, in their order (`AttachmentFiles.waiting` has their bytes).
+    var files: [WaitingFile] = []
 
     // MatCloud
     var latest: Int64 = 0
@@ -62,6 +64,7 @@ struct ListSnapshot: Codable, Equatable, Sendable {
         linkBasics = try c.decodeIfPresent(Bool.self, forKey: .linkBasics) ?? false
         basesOf = try c.decodeIfPresent(Connection.self, forKey: .basesOf)
         stuck = try c.decodeIfPresent([PendingOp].self, forKey: .stuck) ?? []
+        files = try c.decodeIfPresent([WaitingFile].self, forKey: .files) ?? []
         untold = try c.decodeIfPresent(String.self, forKey: .untold)
         putAside = try c.decodeIfPresent(String.self, forKey: .putAside)
     }

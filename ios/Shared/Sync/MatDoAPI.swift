@@ -84,6 +84,24 @@ struct MatDoAPI: Sendable {
         return (value?.array ?? value?["tasks"]?.array ?? []).compactMap { DoTask(json: $0) }
     }
 
+    /// Attaches a file: its bytes are the body, its name stands in the query. Answers the task with its attachments.
+    func attach(_ bytes: Data, named name: String, to task: String) async throws -> DoTask {
+        var request = client.request("tasks/\(task)/attachments", method: "POST", query: [URLQueryItem(name: "name", value: name)])
+        request.httpBody = bytes
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (data, _) = try await client.send(request)
+        guard let saved = DoTask(json: try JSONValue.parse(data)) else {
+            throw MatAPIError(status: 0, message: "Empty answer.")
+        }
+
+        return saved
+    }
+
+    /// The bytes of an attachment.
+    func attachment(_ id: String) async throws -> Data {
+        try await client.send(client.request("attachments/\(id)")).0
+    }
+
     /// `events`: calls `changed` for each `event: changed` until the stream ends or the task is cancelled.
     func events(_ changed: @Sendable () async -> Void) async throws {
         var request = client.request("events")

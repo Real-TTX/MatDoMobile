@@ -635,7 +635,7 @@ extension String {
         trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(other.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
     }
 
-    fileprivate func shortened(_ length: Int) -> String {
+    func shortened(_ length: Int) -> String {
         count > length ? prefix(length).trimmingCharacters(in: .whitespacesAndNewlines) + "…" : self
     }
 }

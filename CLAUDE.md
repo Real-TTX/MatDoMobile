@@ -106,7 +106,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   and tried again with the next change, in front, after a minute and by "Erneut versuchen".
 - **Store** (`Shared/Sync/ListStore.swift`): ONE per list as long as the list is on this iPhone – a new name, a new sign-in and the switch of the sync change
   `connection` in place (`take`, `link`, `unlink`); a second store would write over what the first one still brings. Its state is a `ListSnapshot` (the
-  records; MatDo: cursor, queue, `stuck`, `idMap`, `me`; MatCloud: `latest`, `bases`, `basesOf`, `dirty`, `tooLong`; `untold`). Every change is made locally at once (it works offline) and
+  records; MatDo: cursor, queue, `stuck`, `idMap`, `me`; MatCloud: `latest`, `bases`, `basesOf`, `dirty`, `tooLong`; `untold`, `files`). Every change is made locally at once (it works offline) and
   then synced; a sync that brought nothing writes no file and calls no `onChange` (`publish` sets only what differs). `enteredBackground` holds the app
   (`BackgroundTime`) until what is under way is done (`finish`). Everything in the store takes an id from before MatDo's answer too (`currentID`; `task(_:)`,
   `project(_:)`, `label(_:)` instead of `data.tasks[id]` in a page, a sheet, a notification).
@@ -185,6 +185,23 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   out = no time; the lower edge = `durationMinutes`; free time opens the quick add at that time; VoiceOver has actions for all of it. A MatDo server without the feature
   `duration` is offered neither length nor timeline (`ListStore.plansDays`). `MATDO_DAY=1` fills the demo list's day. Tests `DayTimelineTests`, tour
   `TimelineScreenshotTests` (60–72, iPhone and iPad; `carry` lifts a task again when XCUITest's long press opened the menu instead).
+- **Attachments** (25.12.2026; MatDo's feature `attachments`, MatDoDesktop `docs/ATTACHMENTS.md`): `AttachmentRules` (`Shared/Model/Attachments.swift`) is a PORT of
+  MatDo.Domain's rules and of the server's `CleanName` (25 MB, 50 per task, no programs; names NFC – the Files app writes "ö" as two characters). The files lie beside
+  the list (`AttachmentFiles`: `<id>.files/`), never in the JSON of a record that is sent (`body(of:)` leaves the field out), and never count as a change of the page of a
+  task. *A MatDo list*: an attached file is on the disk at once (`waiting/<id>/<name>` + `ListSnapshot.files`: `WaitingFile`) and in the list ("Wartet auf die Verbindung"),
+  works offline, survives a restart and counts in `pending`. `sendFiles` runs after a sync and beside the next ones (`filesTask`: a check-off never waits for a film), one
+  file after the other. *Nothing is sent twice*: a try is on the disk before it begins (`attempts`), and after a lost answer `made(by:among:)` looks into the feed (name,
+  size, mine, not among those `known` before) – only into one that was asked for after the try ended (`tries`, `lastGoodSync`): a sync that ran beside the upload does
+  not know of it yet, and its end sent the file a second time (found 25.12.2026 on a busy Mac). What MatDo refuses with its own words, 413, and a 500 three times = given up and told ("Nicht alles wurde gespeichert");
+  everything else waits for the next sync. Removed while on its way = `isRemoved`, deleted at MatDo once it is there. Removing an attachment of MatDo's is a call of the
+  queue; only one's own are offered. A tap downloads it once into the caches (`Attachments/<list>/<attachment id>/<name>`; what was sent becomes that copy), old
+  copies go once per start. *A list on this iPhone*: the folder is the truth (`tasks/<task id>/<name>`, a second one of a name "(2)", nothing in the record);
+  `fileChanges` draws it again; it goes with the task, the project, the list – after the list was written. *Synced with MatCloud* nothing can be attached (`takesFiles`: no
+  room for files in the contract); what was there stays, with a note, and the question before deleting names it. An older MatDo is not offered the section.
+  `App/Views/AttachmentViews.swift`: `AttachmentDesk` + `AttachmentSheets` belong to the page, not to the rows (a sent file's row is made anew); camera, photo library
+  (`PhotosPicker`, needs no permission), files; QuickLook shows one. `UntoldAlert` also stands on the sheet of a task: an alert of the page below it never came.
+  `MATDO_SAMPLE_FILES=1` (DEBUG): "Dateien auswählen" takes a letter, a picture and a refused "setup.exe". Tests `AttachmentRulesTests`, `AttachmentStoreTests`,
+  `LiveMatDoTests.testAnAttachment…`, tour `AttachmentScreenshotTests` (80–90, iPhone and iPad; the camera only on a device).
 - **iPad** (`App/Views/DoSplitView.swift`): wide, `MainView` shows `DoSplitView` – `DoSidebar` (a `List(selection:)` of `DoPage`: Heute and Eingang with
   their badges, Demnächst, Suche; the sections Projekte – every project, personal then by team, `ProjectRow` –, Labels, Filter – the presets and
   Erledigt – folded by `Section(isExpanded:)`, kept in `sidebar.projects|labels|filters`; "Alle Projekte" = `ProjectsView` with teams and archive; the

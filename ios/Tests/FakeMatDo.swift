@@ -17,6 +17,10 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
     var today = LocalDate(2026, 10, 19)!
     /// A MatDo before the timeline of the day does not know `durationMinutes`.
     var keepsDurations = true
+    /// A MatDo before the attachments.
+    var keepsFiles = true
+    /// The bytes of the attachments by their ids.
+    private(set) var files: [String: Data] = [:]
     /// The time zone of the account (`GET me`): the one of the machine unless a test is about another.
     var timeZone = TimeZone.current.identifier
     /// The person lets MatDo make a label that a text names.
@@ -41,6 +45,7 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
     private var planned: [(call: String, reply: FakeReply)] = []
     private var lost: [String] = []
     private var held: [String] = []
+    private var stopped: [String] = []
     private var waiting: [@Sendable () -> Void] = []
 
     init() {
@@ -64,6 +69,10 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
         lock.withLock { planned.append((call, reply)) }
     }
 
+    func answerItself() {
+        lock.withLock { planned = [] }
+    }
+
     /// The next call that contains the text is done, but its answer never arrives.
     func loseAnswer(to call: String) {
         lock.withLock { lost.append(call) }
@@ -74,7 +83,19 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
         lock.withLock { held.append(call) }
     }
 
+    /// The next call that contains the text is on its way until `letGo`: MatDo has not seen it yet.
+    func holdCall(to call: String) {
+        lock.withLock { stopped.append(call) }
+    }
+
     var isHolding: Bool { lock.withLock { !waiting.isEmpty } }
+    var holds: Int { lock.withLock { waiting.count } }
+
+    /// Only the one that has waited longest.
+    func letFirstGo() {
+        let first: (@Sendable () -> Void)? = lock.withLock { waiting.isEmpty ? nil : waiting.removeFirst() }
+        first?()
+    }
 
     func letGo() {
         let answers = lock.withLock {
@@ -206,6 +227,21 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
         }
     }
 
+    /// Somebody attaches a file in MatDo's pages.
+    @discardableResult
+    func addFile(_ name: String, to id: String, bytes: Data = Data("Inhalt".utf8), by person: (id: String, name: String) = ("5", "Ben")) -> String {
+        lock.withLock { attach(name, bytes, to: id, by: person) }
+    }
+
+    /// Somebody removes attachments in MatDo's pages: these stay.
+    func change(files id: String, to names: [String]) {
+        lock.withLock {
+            guard var t = data.tasks[id] else { return }
+            t.attachments = t.attachments.filter { names.contains($0.name) }
+            save(task: t)
+        }
+    }
+
     func rename(_ id: String, _ content: String) {
         lock.withLock {
             guard var t = data.tasks[id] else { return }
@@ -265,6 +301,12 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
 
         let method = request.httpMethod ?? "GET"
         let call = "\(method) \(path)"
+        let isStopped = lock.withLock {
+            guard take(call, from: &stopped) else { return false }
+            waiting.append { self.handle(request, body: body, reply: reply) }
+            return true
+        }
+        if isStopped { return }
         lock.withLock { calls.append(call) }
         if path == "device/start" {
             reply(.json(200, ["deviceCode": "dc", "userCode": "WXYZ-1234", "verificationUrl": "https://matdo.test/Account/Apps/Link?code=WXYZ-1234", "interval": 1, "expiresIn": 600]))
@@ -295,7 +337,7 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
             return
         }
 
-        let answer = lock.withLock { Self.kept(json, path).map { route(method, path, $0, request) } ?? Self.broken }
+        let answer = lock.withLock { attachments(method, path, request, body) ?? Self.kept(json, path).map { route(method, path, $0, request) } ?? Self.broken }
         if loseNextAnswer {
             loseNextAnswer = false
             reply(.fail(.networkConnectionLost))
@@ -400,7 +442,7 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
         switch (method, parts.count, parts.first ?? "") {
         case ("GET", 1, "me"):
             return .json(200, ["id": .string(me.id), "name": .string(me.name), "email": "admin@example.com", "timeZone": .string(timeZone), "today": .string(today.iso),
-                               "keywords": data.settings!.fields["keywords"]!, "features": .array((["quick", "parse", "comments", "teams", "teamAdmin", "rotation", "reorder"] + (keepsDurations ? ["duration"] : [])).map(JSONValue.string))])
+                               "keywords": data.settings!.fields["keywords"]!, "features": .array((["quick", "parse", "comments", "teams", "teamAdmin", "rotation", "reorder"] + (keepsDurations ? ["duration"] : []) + (keepsFiles ? ["attachments"] : [])).map(JSONValue.string))])
         case ("GET", 1, "changes"):
             let since = request.query("since").flatMap { Int64($0) }
             let full = since == nil
@@ -554,6 +596,45 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
         default:
             return Self.missing
         }
+    }
+
+    // MARK: the attachments
+
+    @discardableResult
+    private func attach(_ name: String, _ bytes: Data, to id: String, by person: (id: String, name: String)) -> String {
+        let file = newID()
+        guard var task = data.tasks[id] else { return file }
+        files[file] = bytes
+        task.attachments += [DoAttachment(fields: ["id": .string(file), "name": .string(name), "size": .int(Int64(bytes.count)), "contentType": "application/octet-stream",
+                                                   "createdAt": .string(ISODate.format(Date())), "createdBy": .string(person.name), "createdById": .string(person.id)])]
+        save(task: task)
+        return file
+    }
+
+    /// The calls with bytes; nil: another call.
+    private func attachments(_ method: String, _ path: String, _ request: URLRequest, _ body: Data) -> FakeReply? {
+        let parts = path.split(separator: "/").map(String.init)
+        guard keepsFiles, parts.first == "attachments" || parts.last == "attachments" else { return nil }
+        if method == "POST", parts.count == 3 {
+            guard data.tasks[parts[1]] != nil else { return .json(404, ["error": "not_found", "message": "Nicht gefunden."]) }
+            let name = request.query("name") ?? ""
+            if name.isEmpty { return .json(422, ["error": "invalid", "field": "name", "message": "Die Datei hat keinen Namen."]) }
+            if body.isEmpty { return .json(422, ["error": "invalid", "field": "body", "message": "Die Datei ist leer."]) }
+            attach(name, body, to: parts[1], by: me)
+            return .json(201, data.tasks[parts[1]]!.json)
+        }
+
+        guard parts.count == 2, var task = data.tasks.values.first(where: { $0.attachments.contains { $0.id == parts[1] } }) else {
+            return .json(404, ["error": "not_found", "message": "Nicht gefunden."])
+        }
+        if method == "GET" { return .answer(200, files[parts[1]] ?? Data()) }
+        guard task.attachments.first(where: { $0.id == parts[1] })?.createdById == me.id else {
+            return .json(403, ["error": "forbidden", "message": "Einen Anhang entfernt nur, wer ihn angehängt hat."])
+        }
+        task.attachments = task.attachments.filter { $0.id != parts[1] }
+        files.removeValue(forKey: parts[1])
+        save(task: task)
+        return .json(200, data.tasks[task.id]!.json)
     }
 
     // MARK: the tasks

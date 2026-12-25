@@ -71,6 +71,51 @@ final class LiveMatDoTests: XCTestCase {
         XCTAssertEqual(store.pending, 0)
     }
 
+    /// Attachments: sent, named with an umlaut and a plus, downloaded again byte for byte, removed. Skipped against a MatDo without them.
+    func testAnAttachmentGoesUpComesDownAndIsRemoved() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let server = environment["MATDO_SERVER"].flatMap({ $0.isEmpty ? nil : MatServer.normalize($0) }) else {
+            throw XCTSkip("no test MatDo")
+        }
+
+        let token = environment["MATDO_TOKEN"] ?? ""
+        try XCTSkipIf(token.isEmpty, "no token of the test MatDo")
+        let connection = Connection(id: "live-files", kind: .matdo, name: "Test", server: server.absoluteString, accountName: nil)
+        let store = ListStore(connection: connection, session: .shared, folder: nil, token: { token })
+        defer { store.files.removeAll() }
+        await store.sync()
+        XCTAssertEqual(store.state, .ok)
+        try XCTSkipUnless(store.takesFiles, "a MatDo without attachments")
+
+        // made and attached in one go: MatDo has no number for the task yet
+        let id = try XCTUnwrap(store.quickAdd("MatDo-Anhang \(Int(Date().timeIntervalSince1970))"))
+        let bytes = Data((0 ..< 3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 7) })
+        let name = "Böden & Zäune + Tür #1 100 %.pdf"
+        try store.attach(StagedFile.write(bytes, named: name), named: name, to: id)
+        try store.attach(StagedFile.write(Data("zwei".utf8), named: "Notiz.txt"), named: "Notiz.txt", to: id)
+        await store.sync()
+        await store.finish()
+        XCTAssertEqual(store.pending, 0)
+        XCTAssertNil(store.message)
+        XCTAssertEqual(store.task(id)?.attachments.map(\.name), [name, "Notiz.txt"])
+
+        let attached = try XCTUnwrap(store.attachments(of: id).first)
+        XCTAssertTrue(attached.isMine)
+        XCTAssertNotNil(attached.file, "what was sent is here already")
+        if case .server(let attachment) = attached.place { store.files.dropCopy(of: attachment) }
+        let file = try await store.file(of: try XCTUnwrap(store.attachments(of: id).first))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+
+        store.detach(attached, from: id)
+        await store.sync()
+        XCTAssertNil(store.message)
+        XCTAssertEqual(store.attachments(of: id).map(\.name), ["Notiz.txt"])
+        store.delete(id)
+        await store.sync()
+        XCTAssertEqual(store.pending, 0)
+        XCTAssertEqual(store.state, .ok)
+    }
+
     /// The teams of the web (MatDo with `teamAdmin`): a team, a project of it, a repeating task that goes round, the plan of the week, the order of a
     /// list – then all of it removed again. Skipped against a MatDo without the teams in its API.
     func testATeamWithAProjectARotationAndItsPlan() async throws {

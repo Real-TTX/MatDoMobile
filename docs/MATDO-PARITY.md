@@ -33,6 +33,7 @@ comment, features `teamAdmin`, `rotation`, `reorder` in `me` (MatDo `docs/APP-AP
 | Project and section of a task | ✓ | ✓ (page); menu "Move to" | ✓ | the long-press menu says "Projekt" (as the web's field) with the sections of each project |
 | Sub-tasks (tree, fold, add) | ✓ | ✓ | ✓ | |
 | Comments with author | ✓ | ✓ | ✓ | only one's own can be deleted (as the web; `authorId`) |
+| Attachments: add, open, remove (25 MB, 50 per task, no programs) | ✓ | – | ✓ | camera, photos, files; MatDo lists (also offline: sent later) and lists on this iPhone; not with the sync of MatCloud; only one's own can be removed |
 | History of check-offs (who, when, for which date, next) | ✓ | ✓ | ✓ | task page "Verlauf", Erledigt (by whom in MatDo lists); the feed has the tasks completed in the last 30 days, older ones come with "Ältere laden" (needs the network) |
 | Reopen the newest check-off | ✓ | ✓ | ✓ | |
 | Swipe: complete / schedule / delete; long-press menu | ✓ | ✓ | ✓ | |

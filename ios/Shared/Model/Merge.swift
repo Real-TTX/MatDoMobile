@@ -3,11 +3,11 @@ import MatKit
 
 /// The merge per field (MatDoDesktop `docs/CONCEPT.md` › Conflicts), as MatDo's domain package does it (`MatDo.Domain` `TaskRules.Merge`, the shared cases
 /// `taskrules.json`, `DomainFixtureTests`): when a save meets a newer version, what this save changed against its base wins, every other field comes from
-/// the newer version; a missing value, null and an empty list are the same. Comments and check-offs are merged by their ids, entry by entry the same way.
+/// the newer version; a missing value, null and an empty list are the same. Comments, check-offs and attachments are merged by their ids, entry by entry the same way.
 /// The bookkeeping (`revision`, `updatedAt`, `updatedBy`) is set by the caller.
 enum Merge {
     static let bookkeeping: Set<String> = ["revision", "updatedAt", "updatedBy"]
-    static let byID: Set<String> = ["comments", "completions"]
+    static let byID: Set<String> = ["comments", "completions", "attachments"]
 
     /// - Parameters:
     ///   - base: the version this device loaded (nil: none – everything of `mine` counts as changed).
@@ -32,7 +32,7 @@ enum Merge {
     }
 
     /// A list of things with ids: the entries of both, without what one side removed (in the base, not on that side); an entry both have is mine only
-    /// when I changed it. Check-offs newest first (at most 100), comments oldest first; the id decides between equal moments. Entries without an id go.
+    /// when I changed it. Check-offs newest first (at most 100), comments and attachments oldest first; the id decides between equal moments. Entries without an id go.
     static func mergeList(base: [JSONValue]?, mine: [JSONValue], theirs: [JSONValue], key: String) -> [JSONValue] {
         func id(_ value: JSONValue) -> String? { value["id"]?.text }
         func byID(_ list: [JSONValue]) -> [String: JSONValue] {

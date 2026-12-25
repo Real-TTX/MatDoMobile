@@ -25,7 +25,6 @@ struct MainView: View {
             // the numbers of MatDo's menu: due today and overdue, the open tasks of the inbox
             let dueCount = store.due(by: model.day).count
             let inboxCount = store.data.inbox.map { inbox in store.index.open.filter { $0.projectId == inbox.id }.count } ?? 0
-            let untold = model.untold
             Group {
                 if wide {
                     DoSplitView(store: store, page: $widePage, open: open) { show(nil, in: store) } openSettings: { settings = true }
@@ -69,6 +68,7 @@ struct MainView: View {
             // a task: a sheet on the phone; on a wide screen the column at the right of DoSplitView
             .sheet(item: Binding(get: { wide ? nil : open }, set: { if $0 == nil && !wide { show(nil, in: store) } })) { draft in
                 TaskDetailView(draft: draft)
+                    .modifier(UntoldAlert())
                     .environment(\.openTask, OpenTaskAction { show($0, in: store) })
                     .environment(\.quickAdd, QuickAddAction { defaults in
                         show(nil, in: store)
@@ -83,12 +83,8 @@ struct MainView: View {
                     signingIn = false
                 }
             }
-            // told once, by the binding and not by the button: a second call would take the message of another list along unread
-            .alert(String(localized: "Not everything was saved"), isPresented: Binding(get: { untold != nil }, set: { if !$0 { untold?.store.toldOfMessage() } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(untold?.text ?? "")
-            }
+            // over the sheet of a task the sheet says it
+            .modifier(UntoldAlert(isHere: wide || open == nil))
             .alert(String(localized: "The data of “\(store.connection.name)” could not be read"),
                    isPresented: Binding(get: { store.isPutAside }, set: { if !$0 { store.toldOfPutAside() } })) {
                 Button("OK", role: .cancel) { store.toldOfPutAside() }
@@ -396,6 +392,23 @@ struct LoadingRow: View {
             ProgressView()
             Text("Loading the list …")
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What a server did not take of a change, and files that were not attached: told once, by the binding and not by the button – a second call would take the message
+/// of another list along unread. `isHere`: nothing lies over this view.
+struct UntoldAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
+    var isHere = true
+
+    func body(content: Content) -> some View {
+        let untold = model.untold
+        content.alert(String(localized: "Not everything was saved"),
+                      isPresented: Binding(get: { isHere && untold != nil }, set: { if !$0, isHere { untold?.store.toldOfMessage() } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(untold?.text ?? "")
         }
     }
 }

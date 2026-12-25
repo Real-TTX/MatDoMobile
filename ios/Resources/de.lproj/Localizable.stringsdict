@@ -139,6 +139,16 @@
 			<string>Liste auf diesem iPad hinzufügen</string>
 		</dict>
 	</dict>
+	<key>Attachments stay on this iPhone.</key>
+	<dict>
+		<key>NSStringDeviceSpecificRuleType</key>
+		<dict>
+			<key>iphone</key>
+			<string>Anhänge bleiben auf diesem iPhone.</string>
+			<key>ipad</key>
+			<string>Anhänge bleiben auf diesem iPad.</string>
+		</dict>
+	</dict>
 	<key>Deletes the list and its tasks from this iPhone. This cannot be undone.</key>
 	<dict>
 		<key>NSStringDeviceSpecificRuleType</key>

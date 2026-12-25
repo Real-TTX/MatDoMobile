@@ -123,6 +123,33 @@
 "Delete task" = "Aufgabe löschen";
 "Created %@" = "Angelegt %@";
 
+/* Anhänge */
+"Attachments" = "Anhänge";
+"Attach file" = "Datei anhängen";
+"Take photo" = "Foto aufnehmen";
+"Choose photos" = "Fotos auswählen";
+"Choose files" = "Dateien auswählen";
+"Photo" = "Foto";
+"Uploading …" = "Wird hochgeladen …";
+"Waits for the connection" = "Wartet auf die Verbindung";
+"Attachments stay on this iPhone." = "Anhänge bleiben auf diesem iPhone.";
+"The attachments would be lost." = "Die Anhänge gingen verloren.";
+"Remove “%@”?" = "„%@“ entfernen?";
+"“%@” was not attached. %@" = "„%1$@“ wurde nicht angehängt. %2$@";
+"The file has no name." = "Die Datei hat keinen Namen.";
+"Programs and scripts cannot be attached." = "Programme und Skripte lassen sich nicht anhängen.";
+"The file is too large (at most %@)." = "Die Datei ist zu groß (höchstens %@).";
+"A task carries at most %lld attachments." = "Eine Aufgabe trägt höchstens %lld Anhänge.";
+"The file is empty." = "Die Datei ist leer.";
+"Folders cannot be attached." = "Ordner lassen sich nicht anhängen.";
+"The file could not be read." = "Die Datei konnte nicht gelesen werden.";
+"The task is gone." = "Die Aufgabe gibt es nicht mehr.";
+"This attachment is gone." = "Diesen Anhang gibt es nicht mehr.";
+"The file cannot be opened" = "Die Datei lässt sich nicht öffnen";
+"MatDo may not use the camera" = "MatDo darf die Kamera nicht benutzen";
+"Allow it in the settings." = "Erlaube es in den Einstellungen.";
+"Open Settings" = "Einstellungen öffnen";
+
 /* Was nicht gespeichert werden konnte */
 "Not everything was saved" = "Nicht alles wurde gespeichert";
 "“%@” was not saved: %@" = "„%1$@“ wurde nicht gespeichert: %2$@";

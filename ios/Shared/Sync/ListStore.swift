@@ -146,6 +146,12 @@ final class ListStore {
     private(set) var me: MatDoMe?
     /// What a server did not take of a change, until the person was told of it (`toldOfMessage`).
     private(set) var message: String?
+    /// The files that are not at MatDo yet.
+    private(set) var waitingFiles: [WaitingFile] = []
+    /// The one that is being sent.
+    private(set) var sendingFile: String?
+    /// Counts what was attached to and removed from the tasks of a list on this iPhone: that is not in its records.
+    private(set) var fileChanges = 0
     /// The file of the list could not be written: what was changed since is only in memory (tried again with the next change, in front and every minute).
     private(set) var saveProblem: SaveProblem?
     /// The file of the list could not be read: it lies beside the new one, and the person has not been told yet (`toldOfPutAside`).
@@ -157,6 +163,14 @@ final class ListStore {
     @ObservationIgnored let session: URLSession
     @ObservationIgnored private var snapshot = ListSnapshot()
     @ObservationIgnored private let file: URL?
+    /// Where the attachments are.
+    @ObservationIgnored let files: AttachmentFiles
+    @ObservationIgnored private var filesTask: Task<Void, Never>?
+    /// The syncs since the start, and the last one that went through: whether a file of a lost answer is at MatDo only says a feed asked for after the try.
+    @ObservationIgnored private var syncsBegun = 0
+    @ObservationIgnored private var lastGoodSync = 0
+    /// The syncs that had begun when the last try of a file ended.
+    @ObservationIgnored private var tries: [String: Int] = [:]
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var syncAgain = false
     @ObservationIgnored private var liveTask: Task<Void, Never>?
@@ -173,6 +187,9 @@ final class ListStore {
     @ObservationIgnored private(set) var isLocked = false
     /// The list was removed: nothing is written any more.
     @ObservationIgnored private var isForgotten = false
+    @ObservationIgnored private var hasDroppedCopies = false
+    /// What became of the files sent since the start: a row or a question on the screen may still name the one that waited.
+    @ObservationIgnored private var sentFiles: [String: DoAttachment] = [:]
     /// The last check-off made here: the second tap of a double tap is not one more (`complete`).
     @ObservationIgnored private var lastCheck: (id: String, day: LocalDate, at: Date)?
     /// Called after every change of the data (the widgets, the notifications, the badge).
@@ -220,6 +237,7 @@ final class ListStore {
         }
 
         file = folder?.appendingPathComponent(Self.fileName(connection.id))
+        files = AttachmentFiles(list: connection.id, lists: folder)
         open()
     }
 
@@ -325,13 +343,13 @@ final class ListStore {
         stopLive()
         syncTask?.cancel()
         writeLater?.cancel()
+        filesTask?.cancel()
         isForgotten = true
-        if let file {
-            let previous = writing
-            writing = Task {
-                await previous?.value
-                await SnapshotWriter.shared.remove(file)
-            }
+        let previous = writing
+        writing = Task { [file, files] in
+            await previous?.value
+            if let file { await SnapshotWriter.shared.remove(file) }
+            await Task.detached { files.removeAll() }.value
         }
     }
 
@@ -398,8 +416,9 @@ final class ListStore {
             index = ListIndex(snapshot.data)
         }
 
-        let waiting = isCloud ? snapshot.dirty.count : isMatDo ? snapshot.queue.count + snapshot.stuck.count : 0
+        let waiting = isCloud ? snapshot.dirty.count : isMatDo ? snapshot.queue.count + snapshot.stuck.count + snapshot.files.count : 0
         if pending != waiting { pending = waiting }
+        if waitingFiles != snapshot.files { waitingFiles = snapshot.files }
         if lastSync != snapshot.lastSync { lastSync = snapshot.lastSync }
         if me != snapshot.me { me = snapshot.me }
         if isPutAside != (snapshot.putAside != nil) { isPutAside = snapshot.putAside != nil }
@@ -513,6 +532,8 @@ final class ListStore {
             return
         }
 
+        syncsBegun += 1
+        let number = syncsBegun
         isSyncing = true
         if snapshot.lastSync == nil { isLoading = true }
         do {
@@ -523,6 +544,7 @@ final class ListStore {
             }
 
             snapshot.lastSync = now()
+            lastGoodSync = number
             show(.ok)
         } catch {
             handle(error, token: token)
@@ -535,6 +557,7 @@ final class ListStore {
         }
 
         publish()
+        if isMatDo, state == .ok { sendFiles() }
     }
 
     /// The app leaves the front: a sync under way comes to its end (its answers say what the server did), changes still waiting get a try, and the file learns how
@@ -546,6 +569,7 @@ final class ListStore {
             await sync()
         }
 
+        while let running = filesTask { await running.value }
         if snapshot != written {
             save()
         }
@@ -976,6 +1000,7 @@ final class ListStore {
             snapshot.dirty[key] = now()
         } else {
             setRecord(item.collection, item.key, remote)
+            if item.collection == "tasks", remote == nil { files.removeTasks([item.key]) }
         }
 
         snapshot.bases[key] = remote.map(JSONValue.object) ?? .null
@@ -1000,6 +1025,7 @@ final class ListStore {
             merged = isMine ? local : remote
             let other = isMine ? remote : local
             for list in Merge.byID where item.collection == "tasks" {
+                guard merged[list] != nil || other[list] != nil else { continue }
                 merged[list] = .array(Merge.mergeList(base: nil, mine: merged[list]?.array ?? [], theirs: other[list]?.array ?? [], key: list))
             }
 
@@ -1415,7 +1441,7 @@ final class ListStore {
     /// The body of `POST tasks` for a task made here.
     private static func body(of task: DoTask, clientID: String) -> JSONValue {
         var body = task.fields
-        for key in ["id", "revision", "updatedAt", "updatedBy", "createdAt", "comments", "completions", "formatVersion"] {
+        for key in ["id", "revision", "updatedAt", "updatedBy", "createdAt", "comments", "completions", "attachments", "formatVersion"] {
             body.removeValue(forKey: key)
         }
 
@@ -1550,6 +1576,7 @@ final class ListStore {
             enqueue(PendingOp(method: "DELETE", path: "tasks/\(id)", kind: .none))
         }
 
+        dropFiles(of: ids)
         changed()
     }
 
@@ -1662,6 +1689,275 @@ final class ListStore {
         changed()
     }
 
+    // MARK: attachments
+
+    /// Files can be attached: in a list only on this iPhone, and on a MatDo that says so. A list in MatCloud takes none (MatDoDesktop `docs/ATTACHMENTS.md`); what
+    /// it had before the sync stays on this iPhone.
+    var takesFiles: Bool { isMatDo ? me?.has("attachments") == true : isUnsynced }
+
+    /// The attachments of a task, the oldest first; those that wait for MatDo last.
+    func attachments(of id: String) -> [AttachedFile] {
+        let id = currentID(id)
+        guard isMatDo else {
+            _ = fileChanges
+            return files.attached(to: id)
+        }
+
+        let there = data.tasks[id]?.attachments ?? []
+        let sent = there.map {
+            AttachedFile(id: $0.id, name: $0.name, size: $0.size, at: $0.createdAt, by: $0.createdBy, place: .server($0), isMine: isMine($0), file: files.cached($0))
+        }
+        // the feed may bring a file before the answer to its call
+        let waiting = waitingFiles.filter { currentID($0.task) == id && !$0.isRemoved && made(by: $0, among: there) == nil }.map {
+            AttachedFile(id: $0.id, name: $0.name, size: $0.size, at: $0.madeAt, by: nil, place: .waiting($0.id), isMine: true, file: files.waiting($0))
+        }
+        return sent + waiting
+    }
+
+    private func isMine(_ attachment: DoAttachment) -> Bool {
+        attachment.createdById == nil || me?.id == nil || attachment.createdById == me?.id
+    }
+
+    /// Attaches a file that was copied for it (`StagedFile`); the copy is used up either way. A list on this iPhone has it at once, MatDo gets it with the next sync.
+    func attach(_ copy: URL, named name: String, to id: String) throws {
+        defer { StagedFile.discard(copy) }
+        let id = currentID(id)
+        guard takesFiles, canEdit(id) else { throw AttachmentProblem.noTask }
+        let name = AttachmentRules.cleanName(name)
+        guard let size = try? copy.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init) else { throw AttachmentProblem.unreadable }
+        if let problem = AttachmentRules.check(name, size: size, attached: attachments(of: id).count) { throw problem }
+        guard isMatDo else {
+            try files.attach(copy, named: name, to: id, at: now())
+            fileChanges += 1
+            return
+        }
+
+        let file = WaitingFile(task: id, name: name, size: size, madeAt: now())
+        try files.keep(copy, as: file)
+        snapshot.files.append(file)
+        changed()
+    }
+
+    func detach(_ attached: AttachedFile, from id: String) {
+        let id = currentID(id)
+        switch attached.place {
+        case .here:
+            if let file = attached.file { try? files.remove(file) }
+            fileChanges += 1
+        case .waiting(let waiting):
+            guard let index = snapshot.files.firstIndex(where: { $0.id == waiting }) else {
+                // it arrived while the question was open
+                if let made = sentFiles[waiting] {
+                    removeAtMatDo(made, from: id)
+                    files.dropCopy(of: made)
+                    changed()
+                }
+                return
+            }
+
+            if snapshot.files[index].attempts > 0 {
+                // MatDo may have it: that turns out with the answer, or with the next sync
+                snapshot.files[index].isRemoved = true
+            } else {
+                files.drop(snapshot.files.remove(at: index))
+            }
+
+            changed()
+        case .server(let attachment):
+            removeAtMatDo(attachment, from: id)
+            files.dropCopy(of: attachment)
+            changed()
+        }
+    }
+
+    private func removeAtMatDo(_ attachment: DoAttachment, from id: String) {
+        if var task = snapshot.data.tasks[id] {
+            task.attachments = task.attachments.filter { $0.id != attachment.id }
+            task.stamp(by: device, at: now())
+            snapshot.data.tasks[id] = task
+        }
+
+        enqueue(PendingOp(method: "DELETE", path: "attachments/\(attachment.id)", kind: .task))
+    }
+
+    /// The file of an attachment: downloaded once, then the copy on this iPhone.
+    func file(of attached: AttachedFile) async throws -> URL {
+        if let file = attached.file { return file }
+        guard case .server(let attachment) = attached.place else { throw AttachmentProblem.gone }
+        guard let api else { throw MatAPIError(status: 401, message: "") }
+        do {
+            let bytes = try await api.attachment(attachment.id)
+            return try await Task.detached { [files] in try files.cache(bytes, of: attachment) }.value
+        } catch let error as MatAPIError where error.status == 404 {
+            Task { await sync() }
+            throw AttachmentProblem.gone
+        }
+    }
+
+    /// A file that was not attached is said as every change that was not saved: also when nobody looks at its task any more.
+    func tellNotAttached(_ name: String, _ reason: String) {
+        tell(String(localized: "“\(name.shortened(60))” was not attached. \(reason)"))
+        save()
+        publish()
+    }
+
+    /// The tasks were deleted here: their files go, too – those of a list on this iPhone, which are the only copy, once the list is written without the tasks.
+    private func dropFiles(of ids: [String]) {
+        let gone = snapshot.files.filter { ids.contains(currentID($0.task)) }
+        gone.forEach(files.drop)
+        snapshot.files.removeAll(where: gone.contains)
+        guard isLocal else { return }
+        Task {
+            await flush()
+            if saveProblem == nil { files.removeTasks(ids) }
+        }
+    }
+
+    /// Sends what waits, one file after the other. It runs beside the syncs: a check-off does not wait for a film. Called when a sync went through, so the list is
+    /// as MatDo has it.
+    private func sendFiles() {
+        guard filesTask == nil, !isForgotten, let api else { return }
+        guard takesFiles, !snapshot.files.isEmpty else { return dropOldCopies() }
+        filesTask = Task {
+            let isDone = await self.sendFiles(with: api)
+            self.filesTask = nil
+            // the feed brings the tasks with their new revision; what was removed meanwhile is removed at MatDo
+            if isDone { await self.sync() }
+        }
+    }
+
+    /// True when MatDo has got something.
+    private func sendFiles(with api: MatDoAPI) async -> Bool {
+        var isDone = false
+        var tried: Set<String> = []
+        while !isForgotten, !Task.isCancelled, let file = snapshot.files.first(where: { !tried.contains($0.id) }) {
+            tried.insert(file.id)
+            let id = currentID(file.task)
+            guard let task = snapshot.data.tasks[id] else {
+                giveUp(file, AttachmentProblem.noTask)
+                continue
+            }
+
+            // MatDo does not have the task: its call is stuck
+            if PendingOp.isLocal(id) { continue }
+            if file.attempts > 0 {
+                // the answer to the last try was lost
+                guard lastGoodSync > tries[file.id] ?? 0 else { continue }
+                if let made = made(by: file, among: task.attachments) {
+                    settle(file, made, on: id)
+                    isDone = true
+                    continue
+                }
+            }
+
+            if file.isRemoved {
+                leave(file)
+                continue
+            }
+
+            let url = files.waiting(file)
+            guard let bytes = try? await Task.detached(operation: { try Data(contentsOf: url) }).value else {
+                giveUp(file, AttachmentProblem.unreadable)
+                continue
+            }
+
+            change(file) { waiting in
+                if waiting.attempts == 0 { waiting.known = task.attachments.map(\.id) }
+                waiting.attempts += 1
+            }
+            // on disk before it is sent, as every call that MatDo would do twice (`PendingOp.deed`)
+            save()
+            await flush()
+            sendingFile = file.id
+            defer { sendingFile = nil }
+            do {
+                let saved = try await api.attach(bytes, named: file.name, to: id)
+                guard !isForgotten else { return false }
+                if let sent = snapshot.files.first(where: { $0.id == file.id }) {
+                    if let made = made(by: sent, among: saved.attachments) { settle(sent, made, on: id) } else { leave(sent) }
+                }
+                isDone = true
+            } catch {
+                guard !isForgotten, goesOn(after: error, file) else { return isDone }
+            }
+        }
+
+        return isDone
+    }
+
+    /// The attachment a call made: one's own of that name and size that the task did not have before.
+    private func made(by file: WaitingFile, among attachments: [DoAttachment]) -> DoAttachment? {
+        guard file.attempts > 0 else { return nil }
+        return attachments.last { !file.known.contains($0.id) && $0.name == file.name && $0.size == file.size && isMine($0) }
+    }
+
+    private func change(_ file: WaitingFile, _ edit: (inout WaitingFile) -> Void) {
+        if let index = snapshot.files.firstIndex(where: { $0.id == file.id }) { edit(&snapshot.files[index]) }
+    }
+
+    /// MatDo has the file: it is an attachment of the task now – unless it was removed here meanwhile.
+    private func settle(_ file: WaitingFile, _ made: DoAttachment, on id: String) {
+        snapshot.files.removeAll { $0.id == file.id }
+        if file.isRemoved {
+            files.drop(file)
+            removeAtMatDo(made, from: id)
+        } else {
+            files.cache(file, as: made)
+            sentFiles[file.id] = made
+            if var task = snapshot.data.tasks[id], !task.attachments.contains(where: { $0.id == made.id }) {
+                task.attachments += [made]
+                snapshot.data.tasks[id] = task
+            }
+        }
+
+        save()
+        publish()
+    }
+
+    /// The file does not wait any longer.
+    private func leave(_ file: WaitingFile) {
+        snapshot.files.removeAll { $0.id == file.id }
+        files.drop(file)
+        save()
+        publish()
+    }
+
+    private func giveUp(_ file: WaitingFile, _ error: Error) {
+        let isWanted = snapshot.files.contains { $0.id == file.id && !$0.isRemoved }
+        leave(file)
+        if isWanted { tellNotAttached(file.name, ErrorText.of(attaching: error)) }
+    }
+
+    /// A file was not sent. What MatDo or a proxy does not take is given up and said, and so is a file MatDo stumbles over time and again; everything else waits for
+    /// the next sync. True when the other files have their turn now.
+    private func goesOn(after error: Error, _ file: WaitingFile) -> Bool {
+        let answer = error as? MatAPIError
+        if answer?.isRefusal == true || answer?.status == 413 || answer?.status == 507 && answer?.code != nil {
+            giveUp(file, error)
+            return true
+        }
+
+        tries[file.id] = syncsBegun
+        change(file) { waiting in
+            // an earlier try may have arrived all the same
+            if error.neverArrived { waiting.attempts -= 1 }
+            if answer?.status == 500 { waiting.failures += 1 }
+        }
+        save()
+        publish()
+        guard answer?.status == 500 else { return false }
+        if file.failures + 1 >= PendingOp.maxFailures { giveUp(file, error) }
+        return true
+    }
+
+    /// Once per start: the copies of attachments that MatDo has no more.
+    private func dropOldCopies() {
+        guard !hasDroppedCopies, !snapshot.data.tasks.isEmpty else { return }
+        hasDroppedCopies = true
+        let ids = Set(snapshot.data.tasks.values.flatMap(\.attachments).map(\.id))
+        Task.detached { [files] in files.dropCopies(besides: ids) }
+    }
+
     // MARK: projects, sections, labels
 
     /// A new project; `team` (MatDo) makes it a project of that team (id and name).
@@ -1724,6 +2020,7 @@ final class ListStore {
             enqueue(PendingOp(method: "DELETE", path: "projects/\(id)", kind: .none))
         }
 
+        dropFiles(of: tasks)
         changed()
     }
 

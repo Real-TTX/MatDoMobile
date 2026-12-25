@@ -2,7 +2,7 @@ import MatKit
 import SwiftUI
 
 /// The page of a task: title, description, date with time and repetition (presets and a rule of one's own), deadline, priority, labels, project,
-/// section and parent, the assignee (team projects of MatDo), sub-tasks, comments and the history of check-offs. Changes are kept in a draft (`TaskDraft`) and
+/// section and parent, the assignee (team projects of MatDo), sub-tasks, comments, attachments and the history of check-offs. Changes are kept in a draft (`TaskDraft`) and
 /// saved with "Save" – only the fields that changed are sent –, by the check, and when another task is opened instead; "Cancel" asks before it throws them away.
 struct TaskDetailView: View {
     let draft: TaskDraft
@@ -16,6 +16,7 @@ struct TaskDetailView: View {
     @State private var confirmDiscard = false
     @State private var confirmDelete = false
     @State private var doomedComment: DoComment?
+    @State private var attachments = AttachmentDesk()
     @State private var members: [(id: String, name: String)] = []
 
     private var store: ListStore { draft.store }
@@ -137,6 +138,7 @@ struct TaskDetailView: View {
                             titleVisibility: .visible, presenting: doomedComment) { item in
             Button("Delete", role: .destructive) { store.deleteComment(taskID, commentID: item.id) }
         }
+        .modifier(AttachmentSheets(desk: attachments, store: store, taskID: taskID))
     }
 
     private func sections(_ task: DoTask, live: DoTask) -> some View {
@@ -353,6 +355,8 @@ struct TaskDetailView: View {
             } header: {
                 Text("Comments")
             }
+
+            AttachmentsSection(desk: attachments, store: store, taskID: taskID)
 
             if !live.completions.isEmpty {
                 Section("History") {
