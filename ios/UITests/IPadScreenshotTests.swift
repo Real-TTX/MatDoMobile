@@ -7,6 +7,12 @@ import XCTest
 final class IPadScreenshotTests: IPadScreenshotCase {
     override var prefix: String { "MATDO_" }
 
+    // MatTestSupport starts the app
+    override class func setUp() {
+        super.setUp()
+        _ = XCUIApplication.noWaitForCrashReports
+    }
+
     private func launchDemo(_ look: String, narrow: Bool = false) -> XCUIApplication {
         launch(look, narrow: narrow, extra: ["MATDO_DEMO": "1", "MATDO_NO_ASK": "1", "MATDO_SHOW": "demo-cloud"])
     }
@@ -393,7 +399,12 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         item(app, "sidebar.today").tap()
         XCTAssertTrue(app.navigationBars["Heute"].waitForExistence(timeout: 5), "Heute of the sidebar")
 
-        // the settings: a sheet of a form's size
+        // the settings: a sheet of a form's size; the last row of the sidebar, on a lower screen below its edge
+        if !item(app, "sidebar.settings").exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.3)))
+        }
+        XCTAssertTrue(item(app, "sidebar.settings").waitForExistence(timeout: 5))
         item(app, "sidebar.settings").tap()
         sleep(2)
         shot(app, "ipad-11-settings-across-\(look)")

@@ -35,6 +35,13 @@ screen and an iPhone held across keep the layout of the phone.
 </p>
 
 <p align="center">
+  <img src="docs/images/60-day.png" width="190" alt="Heute as the timeline of the day: every task at its time, what has none above it">
+  <img src="docs/images/62-only-this-time.png" width="190" alt="A repeating task moved in the day: just this once">
+  <img src="docs/images/64-free-time.png" width="190" alt="Free time tapped: the quick add at that time">
+  <img src="docs/images/60-day-dark.png" width="190" alt="The timeline in dark mode, in English">
+</p>
+
+<p align="center">
   <img src="docs/images/26-view-layouts.png" width="190" alt="Ansicht: a project as a list, a board or a calendar">
   <img src="docs/images/27-board.png" width="190" alt="A project as a board: a column per section">
   <img src="docs/images/28-calendar.png" width="190" alt="A project as a calendar: the month with dots, the chosen day, the tasks without a date">
@@ -73,6 +80,7 @@ calendar's month shows the titles of the tasks in its days with the chosen day b
 
 <p align="center">
   <img src="docs/images/ipad/matdo-02-task-across-light.jpg" width="400" alt="iPad across: the sidebar, Heute and a task in the column at the right">
+  <img src="docs/images/ipad/matdo-61-day-across-light.jpg" width="400" alt="iPad across: the timeline of the day beside what has no time yet">
   <img src="docs/images/ipad/matdo-08-calendar-across-light.jpg" width="400" alt="A project as a calendar: the titles in the month, the day beside it">
 </p>
 <p align="center">

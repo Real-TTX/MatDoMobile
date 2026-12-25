@@ -184,7 +184,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   scrolls at the edges, a drag of iOS does not) = `ListStore.plan` (a repeating task just this once – a note says so –, a team task nobody has becomes the person's), back
   out = no time; the lower edge = `durationMinutes`; free time opens the quick add at that time; VoiceOver has actions for all of it. A MatDo server without the feature
   `duration` is offered neither length nor timeline (`ListStore.plansDays`). `MATDO_DAY=1` fills the demo list's day. Tests `DayTimelineTests`, tour
-  `TimelineScreenshotTests` (60–71, iPhone and iPad; `carry` lifts a task again when XCUITest's long press opened the menu instead).
+  `TimelineScreenshotTests` (60–72, iPhone and iPad; `carry` lifts a task again when XCUITest's long press opened the menu instead).
 - **iPad** (`App/Views/DoSplitView.swift`): wide, `MainView` shows `DoSplitView` – `DoSidebar` (a `List(selection:)` of `DoPage`: Heute and Eingang with
   their badges, Demnächst, Suche; the sections Projekte – every project, personal then by team, `ProjectRow` –, Labels, Filter – the presets and
   Erledigt – folded by `Section(isExpanded:)`, kept in `sidebar.projects|labels|filters`; "Alle Projekte" = `ProjectsView` with teams and archive; the
@@ -359,6 +359,10 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   that make nothing; get today/upcoming/inbox/project/label/overdue/priority; complete – repeating – and reschedule; a MatDo through its queue with a new
   label, a project chosen over `#Arbeit`, a section, a team member as assignee, complete, reschedule; offline: the entity finds MatDo's number later;
   the queries of tasks, projects, sections, labels). Test MatDo of the MatDo agent: http://10.10.238.204:14860 (9.12.2026).
+- **Every UI test starts the app with `launch(for: self)`** (`UITests/QuickLaunch.swift`, as MatGate's): XCTest otherwise waits five minutes at the end of each
+  test for crash reports that never come on the Mac mini; the end of the test looks itself whether the app still runs. `IPadScreenshotTests` (started by
+  MatTestSupport) only leaves out the wait. The demo list begins with the views the app comes with (`Connections.forgetViews`): a new key of `@AppStorage`
+  for how a page shows its tasks begins with one of its prefixes (`view.`, `today.`, `calendar.`, `search.`, `sidebar.`), else one tour changes the next.
 - MatDo's icon: the icon of the Matthix icon system (Matthix.Apps `docs/ICONS.md`, 11.12.2026: one main colour as the tile, the motif in white: a card with tasks on #d03d33) – the same icon on web, desktop and iOS. Source: `Matthix.Apps/proposals/icon-system/icons/MatDo-bleed.svg` (full bleed; once the product's own repository has `branding/icon-bleed.svg`, that one), rendered with `node Matthix.Apps/tools/icon-system/render.mjs MatDo --png bleed 1024 AppIcon.png --rgb` (1024 px, RGB without alpha) and `… --png bleed 1024 Logo.png --rgb` (`Logo.imageset`, 1024 px). Never drawn by hand here (no CoreGraphics, no own SVG): when the icon changes, render both again.
 - CI: `.github/workflows/ios.yml` (in `ios/`): started by hand it runs on the Mac mini, pull requests on GitHub's macos-26 (its runners sometimes get no machine – dispatch again).
 - **Release** (`docs/RELEASE.md`): `scripts/mac.sh archive` = an unsigned Release archive checked (every bundle – MatPhoto: app, share extension, widgets; MatDo: app and `MatDoWidgets.appex`; MatPaper: app, `MatPaperShare.appex`, `MatPaperWidgets.appex` – with `PrivacyInfo.xcprivacy`, one build

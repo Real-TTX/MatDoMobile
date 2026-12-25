@@ -32,7 +32,7 @@ final class ParityScreenshotTests: XCTestCase {
         app.launchEnvironment["MATDO_NO_ASK"] = "1"
         app.launchEnvironment["MATDO_SHOW"] = "test-matdo"
         app.launchEnvironment["MATDO_APPEARANCE"] = appearance
-        app.launch()
+        app.launch(for: self)
         return app
     }
 

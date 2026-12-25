@@ -419,7 +419,7 @@ enum Connections {
     /// with, not with what the one before it left.
     private static func forgetViews() {
         let defaults = UserDefaults.standard
-        for key in defaults.dictionaryRepresentation().keys where ["view.", "calendar.", "search.", "sidebar."].contains(where: key.hasPrefix) {
+        for key in defaults.dictionaryRepresentation().keys where ["view.", "today.", "calendar.", "search.", "sidebar."].contains(where: key.hasPrefix) {
             defaults.removeObject(forKey: key)
         }
     }

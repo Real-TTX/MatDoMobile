@@ -97,8 +97,9 @@ struct DoSplitView: View {
             if let open {
                 TaskDetailView(draft: open, onClose: closeTask)
                     .id(open.id)
-                    // where iPadOS lays the column over the list, the red "+" shone through it
-                    .background(Color(.systemGroupedBackground), ignoresSafeAreaEdges: .all)
+                    // where iPadOS lays the column over the list, the red "+" shone through it; down to the edge also after typing, when iPadOS still keeps
+                    // the room of the keyboard that is gone
+                    .background { Color(.systemGroupedBackground).ignoresSafeArea() }
                     .inspectorColumnWidth(min: 340, ideal: 400, max: 520)
             }
         }

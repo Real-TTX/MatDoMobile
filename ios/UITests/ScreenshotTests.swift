@@ -36,7 +36,7 @@ final class ScreenshotTests: XCTestCase {
             app.launchEnvironment["MATDO_WIDGET_GALLERY"] = "\(gallery)"
         }
 
-        app.launch()
+        app.launch(for: self)
         return app
     }
 
@@ -152,8 +152,8 @@ final class ScreenshotTests: XCTestCase {
                 let app = launch(appearance: appearance, show: "demo-cloud", gallery: page)
                 XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "widgetGallery").firstMatch.waitForExistence(timeout: 20))
                 sleep(3)
+                // the next start ends this one
                 shot(app, name + suffix)
-                app.terminate()
             }
         }
     }

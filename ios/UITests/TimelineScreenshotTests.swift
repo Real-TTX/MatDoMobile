@@ -1,3 +1,4 @@
+import MatTestSupport
 import XCTest
 
 /// The timeline of the day in Heute (a full day of the demo list, `MATDO_DAY=1`): the switch, a task dragged into the day, its lower edge, free time, a tap; light
@@ -21,7 +22,7 @@ final class TimelineScreenshotTests: XCTestCase {
         app.launchEnvironment["MATDO_DAY"] = "1"
         app.launchEnvironment["MATDO_NO_ASK"] = "1"
         app.launchEnvironment["MATDO_APPEARANCE"] = look
-        app.launch()
+        app.launch(for: self)
         return app
     }
 
@@ -38,8 +39,18 @@ final class TimelineScreenshotTests: XCTestCase {
         add(attachment)
         if let folder = environment["SCREENSHOT_DIR"], !folder.isEmpty {
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent((isPad ? "ipad-" : "") + name + ".png"))
+            try? IPadScreenshotCase.upright(screenshot).write(to: URL(fileURLWithPath: folder).appendingPathComponent((isPad ? "ipad-" : "") + name + ".png"))
         }
+    }
+
+    /// The switch between the list and the timeline: a tap right after the iPad was turned does not always arrive.
+    private func choose(_ look: XCUIElement, _ title: String) {
+        for _ in 0..<3 {
+            look.buttons[title].tap()
+            sleep(1)
+            if look.buttons[title].isSelected { return }
+        }
+        XCTFail("\(title) was not chosen")
     }
 
     /// Carries a task to a place. XCUITest's press sometimes opens the menu of a long press instead of lifting the task (as `IPadScreenshotTests` at the board):
@@ -61,7 +72,7 @@ final class TimelineScreenshotTests: XCTestCase {
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
         let look = app.segmentedControls["dayLook"]
         XCTAssertTrue(look.waitForExistence(timeout: 20))
-        look.buttons["Zeitleiste"].tap()
+        choose(look, "Zeitleiste")
         let report = item(app, "dayBlock", "Bericht für Anna")
         XCTAssertTrue(report.waitForExistence(timeout: 5))
         XCTAssertTrue(item(app, "dayCard", "Rechnungen prüfen").exists, "a task without a time stands beside the day")
@@ -121,10 +132,10 @@ final class TimelineScreenshotTests: XCTestCase {
         if isPad { XCUIDevice.shared.orientation = .portrait }
         let look = app.segmentedControls["dayLook"]
         XCTAssertTrue(look.waitForExistence(timeout: 20))
-        look.buttons["List"].tap()
+        choose(look, "List")
         sleep(1)
         shot(app, "66-list-dark")
-        look.buttons["Timeline"].tap()
+        choose(look, "Timeline")
         XCTAssertTrue(item(app, "dayBlock").waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "67-day-dark")
@@ -147,9 +158,13 @@ final class TimelineScreenshotTests: XCTestCase {
         let app = launch("de", "de_DE", "light", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
         let look = app.segmentedControls["dayLook"]
         XCTAssertTrue(look.waitForExistence(timeout: 20))
-        look.buttons["Zeitleiste"].tap()
+        choose(look, "Zeitleiste")
         XCTAssertTrue(item(app, "dayBlock").waitForExistence(timeout: 5))
         sleep(1)
         shot(app, "71-day-large")
+        // two tasks beside each other: the narrowest place for their times
+        item(app, "dayBlock", "Tabletten").press(forDuration: 0.05, thenDragTo: look)
+        sleep(1)
+        shot(app, "72-day-large-columns")
     }
 }

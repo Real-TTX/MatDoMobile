@@ -567,18 +567,13 @@ private struct DayBlockView: View {
                     .lineLimit(lines)
                     .fixedSize(horizontal: false, vertical: lines > 1)
                 if !compact {
-                    HStack(spacing: 5) {
-                        Text(DayText.span(DayPlan.time(at: block.span.start), length ?? task.durationMinutes))
-                            .monospacedDigit()
-                            // beside another task the project gives way, not the time
-                            .layoutPriority(1)
-                        if task.isRepeating {
-                            Image(systemName: "repeat")
-                        }
-                        if let project = store.index.projectsByID[task.projectId ?? ""], !project.isInbox, block.columns < 3 {
-                            Circle().fill(Color(hexText: project.color)).frame(width: 7, height: 7)
-                            Text(project.name)
-                        }
+                    // beside another task or with large letters the project gives way, then the sign of a repetition, then the end (the block shows it),
+                    // never the time
+                    ViewThatFits(in: .horizontal) {
+                        detail(project: true)
+                        detail()
+                        detail(repeating: false)
+                        detail(repeating: false, end: false)
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -589,6 +584,23 @@ private struct DayBlockView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, compact ? 1 : 3)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func detail(project: Bool = false, repeating: Bool = true, end: Bool = true) -> some View {
+        let start = DayPlan.time(at: block.span.start)
+        let span = DayText.span(start, length ?? task.durationMinutes)
+        return HStack(spacing: 5) {
+            Text(end ? span : DayText.time(start))
+                .monospacedDigit()
+                .accessibilityLabel(span)
+            if repeating, task.isRepeating {
+                Image(systemName: "repeat")
+            }
+            if project, let project = store.index.projectsByID[task.projectId ?? ""], !project.isInbox {
+                Circle().fill(Color(hexText: project.color)).frame(width: 7, height: 7)
+                Text(project.name)
+            }
+        }
     }
 
     // MARK: the length
