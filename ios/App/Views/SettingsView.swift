@@ -158,6 +158,7 @@ struct SettingsView: View {
             .matReadableWidth()
             .navigationTitle(String(localized: "Settings"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -307,17 +308,19 @@ struct ConnectionView: View {
         }
         .matReadableWidth()
         .navigationTitle(connection.name)
+        .solidBar()
         .environment(\.signInAgain, SignInAgainAction { signingIn = true })
         .onAppear { name = connection.name }
         .onDisappear { save() }
         .sheet(isPresented: $signingIn) {
             SignInView(target: .matdo(listID: connection.id), server: connection.signInServer) { signingIn = false }
         }
-        .confirmationDialog(String(localized: "Disconnect “\(connection.name)”?"), isPresented: $confirmDisconnect, titleVisibility: .visible) {
+        .alert(String(localized: "Disconnect “\(connection.name)”?"), isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) {
                 model.remove(connection)
                 dismiss()
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(verbatim: PartingText.server(waiting: store?.pending ?? 0))
         }
@@ -448,17 +451,19 @@ struct LocalListView: View {
         }
         .matReadableWidth()
         .navigationTitle(current.name)
+        .solidBar()
         .environment(\.signInAgain, SignInAgainAction { signingIn = .cloud(listID: connection.id) })
         .onAppear { name = connection.name }
         .onDisappear { save() }
         .sheet(item: $signingIn) { target in
             SignInView(target: target, server: current.signInServer) { signingIn = nil }
         }
-        .confirmationDialog(String(localized: "Delete “\(current.name)” and its tasks?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert(String(localized: "Delete “\(current.name)” and its tasks?"), isPresented: $confirmDelete) {
             Button("Delete list", role: .destructive) {
                 model.remove(current)
                 dismiss()
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             if current.syncsWithCloud {
                 Text(verbatim: PartingText.cloud(waiting: store?.pending ?? 0, hasFiles: store?.files.hasFiles ?? false))
@@ -466,7 +471,7 @@ struct LocalListView: View {
                 Text("\(open) tasks") + Text(verbatim: " · ") + Text("This cannot be undone.")
             }
         }
-        .confirmationDialog(String(localized: "Disconnect MatCloud?"), isPresented: $confirmUnlink, titleVisibility: .visible) {
+        .alert(String(localized: "Disconnect MatCloud?"), isPresented: $confirmUnlink) {
             Button("Disconnect", role: .destructive) {
                 unlinking = true
                 Task {
@@ -474,6 +479,7 @@ struct LocalListView: View {
                     unlinking = false
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The list stays on this iPhone as it is, and in MatCloud too. This iPhone is signed out of MatCloud.")
         }

@@ -17,6 +17,11 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         launch(look, narrow: narrow, extra: ["MATDO_DEMO": "1", "MATDO_NO_ASK": "1", "MATDO_SHOW": "demo-cloud"])
     }
 
+    private func keep(_ app: XCUIApplication, _ name: String) {
+        shot(app, name)
+        LayoutCheck.write(app, name, to: environment["SCREENSHOT_DIR"])
+    }
+
     func test1Light() throws {
         tour("light")
     }
@@ -32,7 +37,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertFalse(item(app, "sidebar.today").exists)
         XCTAssertTrue(item(app, "task").waitForExistence(timeout: 30))
         sleep(1)
-        shot(app, "ipad-30-narrow")
+        keep(app, "ipad-30-narrow")
     }
 
     /// Signing in on the iPad (as `ScreenshotTests.test19SignIn`): its texts say iPad, the page of the server opens over the sheet, and the settings with Über.
@@ -40,20 +45,20 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         let app = launch("light", extra: ["MATDO_RESET": "1", "MATDO_NO_ASK": "1", "MATDO_SIGN_IN_AT": "demo.matdo.invalid", "MATDO_SIGN_IN_PAGE": "1", "MATDO_SIGNS_IN": "8"])
         XCTAssertTrue(app.buttons["chooseCloud"].waitForExistence(timeout: 30))
         sleep(1)
-        shot(app, "ipad-40-welcome")
+        keep(app, "ipad-40-welcome")
         app.buttons["chooseCloud"].tap()
         XCTAssertTrue(app.buttons["connect"].waitForExistence(timeout: 5))
         sleep(1)
-        shot(app, "ipad-41-sign-in")
+        keep(app, "ipad-41-sign-in")
         app.buttons["connect"].tap()
         XCTAssertTrue(item(app, "pageCode").waitForExistence(timeout: 10))
         sleep(1)
-        shot(app, "ipad-42-sign-in-page")
+        keep(app, "ipad-42-sign-in-page")
         XCTAssertTrue(item(app, "task").waitForExistence(timeout: 40), "the list of the account")
         item(app, "sidebar.settings").tap()
         XCTAssertTrue(app.buttons["connection"].firstMatch.waitForExistence(timeout: 5))
         sleep(1)
-        shot(app, "ipad-43-settings")
+        keep(app, "ipad-43-settings")
     }
 
     /// A team on the iPad, on a test MatDo that has one (`MATDO_SERVER` + `MATDO_TOKEN`; skipped without; as `ParityScreenshotTests` on the phone): a task of
@@ -70,7 +75,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         bath.tap()
         XCTAssertTrue(app.buttons["saveTask"].firstMatch.waitForExistence(timeout: 5))
         sleep(2)
-        shot(app, "ipad-50-team-task")
+        keep(app, "ipad-50-team-task")
         let turns = item(app, "rotation")
         for _ in 0..<3 where !(turns.exists && turns.isHittable) {
             item(app, "title").swipeUp()
@@ -80,14 +85,14 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(turns.waitForExistence(timeout: 5), "who takes turns")
         turns.tap()
         sleep(1)
-        shot(app, "ipad-51-turns-column")
+        keep(app, "ipad-51-turns-column")
         app.buttons["projectMenu"].firstMatch.tap()
         sleep(1)
-        shot(app, "ipad-52-project-menu")
+        keep(app, "ipad-52-project-menu")
         app.buttons["Team und Mitglieder"].firstMatch.tap()
         XCTAssertTrue(item(app, "member").waitForExistence(timeout: 10), "the members")
         sleep(1)
-        shot(app, "ipad-53-team")
+        keep(app, "ipad-53-team")
         let plan = item(app, "putzplan")
         for _ in 0..<3 where !(plan.exists && plan.isHittable) {
             app.swipeUp()
@@ -96,10 +101,10 @@ final class IPadScreenshotTests: IPadScreenshotCase {
 
         plan.tap()
         sleep(3)
-        shot(app, "ipad-54-plan")
+        keep(app, "ipad-54-plan")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
-        shot(app, "ipad-55-plan-upright")
+        keep(app, "ipad-55-plan-upright")
 
         // the row chosen: its tag, too, is white on the red
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -107,7 +112,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         phone.tap()
         sleep(1)
-        shot(app, "ipad-56-label")
+        keep(app, "ipad-56-label")
     }
 
     /// Drag and drop (`TaskDrag`): a task of Heute onto a project of the sidebar, then a task of a project's list onto another section, a long press
@@ -146,7 +151,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         sleep(2)
         XCTAssertGreaterThan(shed.frame.minY, outside.frame.minY, "dropped onto Hecke schneiden: Gartenhaus streichen is in Draußen")
         XCTAssertLessThan(shed.frame.minY, hedge.frame.minY, "before Hecke schneiden (the manual order)")
-        shot(app, "ipad-14-dropped-section")
+        keep(app, "ipad-14-dropped-section")
 
         // a long press without a drag (the menu) leaves nothing of a drag over the list: a tap still opens a task
         hedge.press(forDuration: 1.5)
@@ -183,7 +188,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         }
         XCTAssertEqual(bin.frame.midX, fence.frame.midX, accuracy: 40, "in the column of Planung")
         XCTAssertLessThan(bin.frame.minY, fence.frame.minY, "before the card it was dropped on")
-        shot(app, "ipad-15-dropped-board")
+        keep(app, "ipad-15-dropped-board")
     }
 
     /// The page of a task beside the list: going on to another task saves what was changed, closing it asks. And the page of a project that is deleted makes
@@ -217,14 +222,14 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Labels'")).allElementsBoundByIndex.last { $0.frame.minX > app.frame.width * 0.6 }?.tap()
         XCTAssertTrue(app.textFields["newLabel"].firstMatch.waitForExistence(timeout: 5))
         sleep(1)
-        shot(app, "ipad-24-labels-column")
+        keep(app, "ipad-24-labels-column")
         app.navigationBars["Labels"].buttons.firstMatch.tap()
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         app.buttons["cancelTask"].firstMatch.tap()
         let discard = app.buttons["Verwerfen"].firstMatch
         XCTAssertTrue(discard.waitForExistence(timeout: 5), "the question")
         sleep(1)
-        shot(app, "ipad-19-discard")
+        keep(app, "ipad-19-discard")
         discard.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "the column closes")
         XCTAssertFalse(row("Mama anrufen und Papa").exists)
@@ -241,20 +246,20 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(app.navigationBars["Projekte"].staticTexts["Projekte"].waitForExistence(timeout: 5), "no page without a name")
         XCTAssertFalse(trip.exists)
         sleep(1)
-        shot(app, "ipad-20-projects")
+        keep(app, "ipad-20-projects")
 
         // a page pushed onto that one: whole, and its tasks open, too (the column hung on the first page of the stack once)
         app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'project' AND label CONTAINS 'Arbeit'")).firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Arbeit"].waitForExistence(timeout: 5))
         XCTAssertTrue(row("Steuererklärung").waitForExistence(timeout: 5))
         sleep(1)
-        shot(app, "ipad-21-pushed-across")
+        keep(app, "ipad-21-pushed-across")
         reachesTheBottom(app)
         row("Steuererklärung").tap()
         XCTAssertTrue(save.waitForExistence(timeout: 5), "a task of a pushed page opens")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
-        shot(app, "ipad-22-pushed-upright")
+        keep(app, "ipad-22-pushed-upright")
         isBesideTheTask(app, app.navigationBars["Arbeit"].staticTexts["Arbeit"].firstMatch)
         isBesideTheTask(app, row("Steuererklärung"))
         app.buttons["cancelTask"].firstMatch.tap()
@@ -272,7 +277,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         row("Mama anrufen").tap()
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         sleep(1)
-        shot(app, "ipad-23-search-task")
+        keep(app, "ipad-23-search-task")
         isBesideTheTask(app, field)
 
         // and a filter pushed from there, after the keyboard of the search
@@ -280,13 +285,13 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(save.waitForNonExistence(timeout: 5))
         app.buttons["Text löschen"].firstMatch.tap()
         sleep(1)
-        shot(app, "ipad-25-search-empty")
+        keep(app, "ipad-25-search-empty")
         let filter = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nächste 7 Tage'")).allElementsBoundByIndex
             .last { $0.frame.minX > app.frame.width * 0.25 }
         filter?.tap()
         XCTAssertTrue(app.navigationBars["Nächste 7 Tage"].waitForExistence(timeout: 5), "the filter opens")
         sleep(1)
-        shot(app, "ipad-26-pushed-filter")
+        keep(app, "ipad-26-pushed-filter")
         reachesTheBottom(app)
     }
 
@@ -315,23 +320,23 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         expect(item(app, "task"), in: app, "ipad-01-today-across-\(look)", timeout: 30)
         XCTAssertTrue(item(app, "sidebar.today").waitForExistence(timeout: 5), "held across, the sidebar is shown")
         sleep(1)
-        shot(app, "ipad-01-today-across-\(look)")
+        keep(app, "ipad-01-today-across-\(look)")
 
         // a task: the column at the right, the list stays beside it
         item(app, "task").tap()
         XCTAssertTrue(app.buttons["saveTask"].waitForExistence(timeout: 5), "the task opens beside the list")
         sleep(1)
-        shot(app, "ipad-02-task-across-\(look)")
+        keep(app, "ipad-02-task-across-\(look)")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
-        shot(app, "ipad-03-task-upright-\(look)")
+        keep(app, "ipad-03-task-upright-\(look)")
         XCTAssertTrue(app.buttons["saveTask"].exists, "the task stays open when the iPad is turned")
         isBesideTheTask(app, app.navigationBars["Heute"].staticTexts["Heute"].firstMatch)
         isBesideTheTask(app, item(app, "task"))
         app.buttons["cancelTask"].firstMatch.tap()
         XCTAssertTrue(app.buttons["saveTask"].waitForNonExistence(timeout: 5), "the column closes")
         sleep(1)
-        shot(app, "ipad-04-today-upright-\(look)")
+        keep(app, "ipad-04-today-upright-\(look)")
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
 
@@ -340,7 +345,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5), "⌘N opens the quick add")
         app.textViews.firstMatch.typeText("Rasen mähen morgen 10 Uhr #Haus")
         sleep(1)
-        shot(app, "ipad-05-quick-add-across-\(look)")
+        keep(app, "ipad-05-quick-add-across-\(look)")
         app.buttons["Abbrechen"].firstMatch.tap()
         XCTAssertTrue(app.textViews.firstMatch.waitForNonExistence(timeout: 5), "the quick add closes")
 
@@ -350,12 +355,12 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         home.tap()
         let menu = app.buttons["viewMenu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
-        shot(app, "ipad-06-project-across-\(look)")
+        keep(app, "ipad-06-project-across-\(look)")
         menu.tap()
         app.buttons["Kanban"].firstMatch.tap()
         XCTAssertTrue(item(app, "board").waitForExistence(timeout: 5))
         sleep(1)
-        shot(app, "ipad-07-board-across-\(look)")
+        keep(app, "ipad-07-board-across-\(look)")
         // the head of a column with a menu is as high as one without: the cards begin on one line
         let tops = ["Müll rausbringen", "Gartenhaus streichen"].map { title in
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'boardCard' AND label CONTAINS %@", title)).firstMatch.frame.minY
@@ -369,12 +374,12 @@ final class IPadScreenshotTests: IPadScreenshotCase {
             month.tap()
         }
         sleep(1)
-        shot(app, "ipad-08-calendar-across-\(look)")
+        keep(app, "ipad-08-calendar-across-\(look)")
         let days = app.descendants(matching: .any).matching(identifier: "calendarDay")
         XCTAssertGreaterThan(days.element(boundBy: 6).frame.maxX, item(app, "calendar").frame.midX, "the month takes what the day beside it leaves")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
-        shot(app, "ipad-09-calendar-upright-\(look)")
+        keep(app, "ipad-09-calendar-upright-\(look)")
         // nothing of the month is cut off
         let page = item(app, "calendar").frame
         for button in ["calendarBack", "calendarNext"] {
@@ -391,7 +396,7 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         // ⌘2 Demnächst
         app.typeKey("2", modifierFlags: .command)
         sleep(2)
-        shot(app, "ipad-10-upcoming-across-\(look)")
+        keep(app, "ipad-10-upcoming-across-\(look)")
 
         // the rows with a number are chosen too (a badge after the tag made them deaf)
         item(app, "sidebar.inbox").tap()
@@ -407,6 +412,6 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         XCTAssertTrue(item(app, "sidebar.settings").waitForExistence(timeout: 5))
         item(app, "sidebar.settings").tap()
         sleep(2)
-        shot(app, "ipad-11-settings-across-\(look)")
+        keep(app, "ipad-11-settings-across-\(look)")
     }
 }

@@ -125,6 +125,7 @@ struct ProjectsView: View {
         }
         .matReadableWidth()
         .navigationTitle(String(localized: "Projects"))
+        .pageBar()
         .refreshable { await store.sync() }
         .sheet(isPresented: $newProject) {
             ProjectEditor(store: store, project: nil)
@@ -138,10 +139,10 @@ struct ProjectsView: View {
         .sheet(item: $editingLabel) { label in
             LabelEditor(store: store, label: label)
         }
-        .confirmationDialog(String(localized: "Delete the label “\(doomedLabel?.name ?? "")”?"),
-                            isPresented: Binding(get: { doomedLabel != nil }, set: { if !$0 { doomedLabel = nil } }),
-                            titleVisibility: .visible, presenting: doomedLabel) { label in
+        .alert(String(localized: "Delete the label “\(doomedLabel?.name ?? "")”?"),
+               isPresented: Binding(get: { doomedLabel != nil }, set: { if !$0 { doomedLabel = nil } }), presenting: doomedLabel) { label in
             Button("Delete label", role: .destructive) { store.deleteLabel(label.id) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("It is removed from all tasks.")
         }
@@ -420,6 +421,7 @@ struct ProjectEditor: View {
             .matReadableWidth()
             .navigationTitle(project == nil ? String(localized: "New project") : String(localized: "Edit project"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -436,8 +438,9 @@ struct ProjectEditor: View {
                     .accessibilityIdentifier("saveProject")
                 }
             }
-            .confirmationDialog(String(localized: "Move the project?"), isPresented: $confirmTeam, titleVisibility: .visible) {
+            .alert(String(localized: "Move the project?"), isPresented: $confirmTeam) {
                 Button("Move") { save() }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Its tasks lose their assignees and the people who take turns.")
             }
@@ -535,6 +538,7 @@ struct LabelEditor: View {
             .matReadableWidth()
             .navigationTitle(label == nil ? String(localized: "New label") : String(localized: "Edit label"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

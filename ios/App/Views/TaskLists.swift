@@ -58,6 +58,7 @@ struct TaskListPage<Content: View>: View {
             await store.sync()
         }
         .navigationTitle(title)
+        .pageBar()
         .toolbar {
             if let view {
                 ToolbarItem(placement: .page(wide: wide)) {
@@ -188,6 +189,7 @@ struct TodayView: View {
                     }
                     .refreshable { await store.sync() }
                     .navigationTitle(String(localized: "Today"))
+                    .pageBar()
             } else {
                 list(overdue, todays)
             }
@@ -196,7 +198,7 @@ struct TodayView: View {
             // a MatDo that keeps no length has no timeline
             if store.plansDays {
                 ToolbarItem(placement: .page(wide: wide)) {
-                    DayLookPicker(look: $look)
+                    DayLookButton(look: $look)
                 }
             }
         }
@@ -524,13 +526,14 @@ struct ProjectTasksView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog(String(localized: "Delete the project with its tasks?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert(String(localized: "Delete the project with its tasks?"), isPresented: $confirmDelete) {
             Button("Delete project", role: .destructive) { store.deleteProject(projectID) }
+            Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog(String(localized: "Delete the section “\(doomed?.name ?? "")”?"),
-                            isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
-                            titleVisibility: .visible, presenting: doomed) { section in
+        .alert(String(localized: "Delete the section “\(doomed?.name ?? "")”?"),
+               isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), presenting: doomed) { section in
             Button("Delete section", role: .destructive) { store.deleteSection(projectID, sectionID: section.id) }
+            Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Its tasks stay in the project.")
         }
@@ -637,6 +640,7 @@ struct SectionOrderSheet: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle(String(localized: "Reorder sections"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -753,6 +757,7 @@ struct CompletedView: View {
             }
         }
         .navigationTitle(String(localized: "Completed"))
+        .pageBar()
         .refreshable { await store.sync() }
     }
 }

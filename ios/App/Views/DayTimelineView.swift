@@ -10,20 +10,19 @@ enum DayLook: String, CaseIterable {
     var icon: String { self == .list ? "list.bullet" : "calendar.day.timeline.left" }
 }
 
-/// The switch between the two, beside the title.
-struct DayLookPicker: View {
+/// The way to the other one, a button of the bar like those beside it. It was a segmented control until 26.12.2026: since iOS 26 that has a glass of its own, which
+/// lay on the glass of the bar and stood out of it, and with a long name of the list there was no room for it on a small iPhone.
+struct DayLookButton: View {
     @Binding var look: DayLook
 
     var body: some View {
-        Picker(String(localized: "View"), selection: $look) {
-            ForEach(DayLook.allCases, id: \.self) { look in
-                Image(systemName: look.icon)
-                    .accessibilityLabel(look.title)
-                    .tag(look)
-            }
+        let other: DayLook = look == .list ? .timeline : .list
+        Button {
+            look = other
+        } label: {
+            Image(systemName: other.icon)
         }
-        .pickerStyle(.segmented)
-        .frame(width: 104)
+        .accessibilityLabel(other.title)
         .accessibilityIdentifier("dayLook")
     }
 }
@@ -139,13 +138,17 @@ struct DayTimelineView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    heading("No time", open.count, tint: .primary)
-                    if !open.isEmpty {
-                        Text("drag into the day")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                // large letters: the heading in one line, without the hint
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        heading("No time", open.count, tint: .primary)
+                        if !open.isEmpty {
+                            Text("drag into the day")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    heading("No time", open.count, tint: .primary)
                 }
                 if open.isEmpty {
                     Text("No tasks without a time.")

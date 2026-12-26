@@ -112,12 +112,13 @@ struct KeywordsView: View {
         }
         .matReadableWidth()
         .navigationTitle(String(localized: "Keywords"))
-        .confirmationDialog(String(localized: "Delete the keyword “\(doomed?.word ?? "")”?"),
-                            isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
-                            titleVisibility: .visible, presenting: doomed) { doomed in
+        .solidBar()
+        .alert(String(localized: "Delete the keyword “\(doomed?.word ?? "")”?"),
+               isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), presenting: doomed) { doomed in
             Button("Delete", role: .destructive) {
                 store.removeKeyword(doomed.word, doomed.kind)
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
 

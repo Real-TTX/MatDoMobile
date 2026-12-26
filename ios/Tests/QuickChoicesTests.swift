@@ -1,4 +1,5 @@
 import MatKit
+import SwiftUI
 import XCTest
 @testable import MatDo
 
@@ -183,5 +184,23 @@ final class QuickChoicesStoreTests: XCTestCase {
         let child = try XCTUnwrap(home.quickAdd("Erde kaufen", defaults: page).flatMap { home.task($0) })
         XCTAssertEqual(child.parentId, parent)
         XCTAssertEqual(child.projectId, garden)
+    }
+}
+
+/// The text of the quick add shows all its lines (with large letters the first of two was cut off), a very long one scrolls.
+final class MarkedTextViewTests: XCTestCase {
+    @MainActor
+    private func height(_ text: String, width: CGFloat = 300) -> CGFloat {
+        let view = MarkedTextView(text: .constant(text), marks: [], placeholder: "z. B. Mama anrufen", turn: 0, onSubmit: {})
+        return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 2000)).height
+    }
+
+    @MainActor
+    func testItIsAsHighAsItsText() {
+        let line = UIFont.preferredFont(forTextStyle: .body).lineHeight
+        XCTAssertEqual(height("Milch"), line, accuracy: 3)
+        XCTAssertEqual(height("", width: 60), line * 3, accuracy: line + 3, "the hint of an empty one, in as many lines as it needs")
+        XCTAssertGreaterThan(height(String(repeating: "Steuern zahlen morgen ", count: 4)), line * 2.5)
+        XCTAssertEqual(height(String(repeating: "Steuern zahlen morgen ", count: 60)), MarkedTextView.limit, accuracy: 1)
     }
 }

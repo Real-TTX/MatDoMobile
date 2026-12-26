@@ -215,11 +215,11 @@ struct AttachmentSheets: ViewModifier {
             } message: {
                 Text("Allow it in the settings.")
             }
-            .confirmationDialog(String(localized: "Remove “\(desk.doomed?.name ?? "")”?"),
-                                isPresented: Binding(get: { desk.doomed != nil }, set: { if !$0 { desk.doomed = nil } }),
-                                titleVisibility: .visible, presenting: desk.doomed) { attached in
+            .alert(String(localized: "Remove “\(desk.doomed?.name ?? "")”?"),
+                   isPresented: Binding(get: { desk.doomed != nil }, set: { if !$0 { desk.doomed = nil } }), presenting: desk.doomed) { attached in
                 Button("Remove", role: .destructive) { store.detach(attached, from: taskID) }
                     .accessibilityIdentifier("confirmRemove")
+                Button("Cancel", role: .cancel) {}
             }
             #if DEBUG
             .onChange(of: desk.isPickingFiles) { _, isPicking in

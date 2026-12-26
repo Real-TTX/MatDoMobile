@@ -48,6 +48,7 @@ final class AttachmentScreenshotTests: XCTestCase {
         if let folder = environment["SCREENSHOT_DIR"], !folder.isEmpty {
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try? IPadScreenshotCase.upright(screenshot).write(to: URL(fileURLWithPath: folder).appendingPathComponent((isPad ? "ipad-" : "") + name + ".png"))
+            LayoutCheck.write(app, (isPad ? "ipad-" : "") + name, to: folder)
         }
     }
 
@@ -125,7 +126,7 @@ final class AttachmentScreenshotTests: XCTestCase {
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         shot(app, "85-swipe")
         remove.tap()
-        let confirm = app.buttons["confirmRemove"].firstMatch
+        let confirm = app.alerts.buttons["Entfernen"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the question")
         XCTAssertTrue(letter.exists, "still there until it is answered")
         sleep(1)
@@ -194,7 +195,7 @@ final class AttachmentScreenshotTests: XCTestCase {
         shot(app, "90-matdo")
         reach(app, app.buttons["Aufgabe löschen"].firstMatch)
         app.buttons["Aufgabe löschen"].firstMatch.tap()
-        let confirm = app.buttons["Löschen"].firstMatch
+        let confirm = app.alerts.buttons["Löschen"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(app.buttons["saveTask"].waitForNonExistence(timeout: 5))

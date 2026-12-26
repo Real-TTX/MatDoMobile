@@ -213,7 +213,8 @@ struct MainView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     ListSwitcher()
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                // at the right end on every tab, whatever buttons a page has beside it
+                ToolbarItem(placement: .primaryAction) {
                     Button {
                         settings = true
                     } label: {
@@ -259,6 +260,8 @@ extension EnvironmentValues {
 /// The lists of the person (this iPhone, MatCloud, MatDo servers): only with two or more.
 struct ListSwitcher: View {
     @Environment(AppModel.self) private var model
+    /// At the top of the iPad's sidebar, where nothing but its own button stands beside it.
+    var isInSidebar = false
 
     var body: some View {
         if model.connections.count > 1, let current = model.current {
@@ -275,15 +278,70 @@ struct ListSwitcher: View {
                     }
                 }
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: current.connection.symbol)
-                    Text(current.connection.name)
-                        .lineLimit(1)
+                // what is wider than the bar's room costs its other buttons: iOS put "Ansicht" and the gear away into a "…" beside "matdo.example.com".
+                // On the phone the name alone, small and at most as wide as "Mein iPhone": beside three buttons the title of the scrolled page needs its room, too
+                HStack(spacing: isInSidebar ? 4 : 3) {
+                    if isInSidebar {
+                        Image(systemName: current.connection.symbol)
+                    }
+                    AtMost(width: isInSidebar ? 130 : 72) {
+                        Text(current.connection.name)
+                            .lineLimit(1)
+                    }
                     Image(systemName: "chevron.down")
-                        .font(.caption2)
+                        .font(.system(size: isInSidebar ? 11 : 9, weight: .medium))
                 }
+                .font(isInSidebar ? .body : .footnote)
+                .dynamicTypeSize(...DynamicTypeSize.large)
             }
+            .accessibilityLabel(current.connection.name)
             .accessibilityIdentifier("listSwitcher")
+        }
+    }
+}
+
+/// As wide as what is in it wants to be, up to a width: `frame(maxWidth:)` would take all of that width for a short name, too.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        return CGSize(width: min(size.width, width), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+extension View {
+    /// The bar of a page or a sheet on a ground of its own. Since iOS 26 its buttons are glass that floats over the rows: scrolled, the switch of a deadline or
+    /// the menu of a priority lay right under "Abbrechen" and "Speichern" (user 26.12.2026: "buttons … übereinander").
+    func solidBar(_ ground: Color = Color(.systemGroupedBackground)) -> some View {
+        toolbarBackground(ground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+    }
+
+    /// The same for a page with a large title (`PageBar`).
+    func pageBar() -> some View { modifier(PageBar()) }
+}
+
+/// On the phone a ground that is always there would cover the large title: iOS's own edge there, a hard one – what scrolls ends at the bar. On a wide screen the title
+/// is in the bar, so the bar has its ground – but in the column of a task that stays white whatever colour it is given.
+private struct PageBar: ViewModifier {
+    @WideLayout private var wide
+    @Environment(\.isTaskColumn) private var isTaskColumn
+
+    // one view for both: another one would begin the page anew when the window changes
+    func body(content: Content) -> some View {
+        let hasGround = wide && !isTaskColumn
+        if #available(iOS 26.0, *) {
+            content
+                .scrollEdgeEffectStyle(hasGround ? .automatic : .hard, for: .top)
+                .toolbarBackground(hasGround ? Color(.systemGroupedBackground) : .clear, for: .navigationBar)
+                .toolbarBackground(hasGround ? .visible : .automatic, for: .navigationBar)
+        } else {
+            content
         }
     }
 }

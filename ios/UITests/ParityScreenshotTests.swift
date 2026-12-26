@@ -236,6 +236,7 @@ final class ParityScreenshotTests: XCTestCase {
         add(attachment)
         if let dir = environment["SCREENSHOT_DIR"], !dir.isEmpty {
             try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            LayoutCheck.write(app, name, to: dir)
         }
     }
 }

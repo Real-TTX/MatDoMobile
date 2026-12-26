@@ -30,6 +30,7 @@ private struct LayoutPage: ViewModifier {
                 await store.sync()
             }
             .navigationTitle(title)
+            .pageBar()
             .toolbar {
                 ToolbarItem(placement: .page(wide: wide)) {
                     ViewMenu(options: view, standard: standard, layout: layout)
@@ -324,6 +325,9 @@ struct ProjectCalendarView: View {
     @State private var anchor = LocalDate.today()
     @State private var selected = LocalDate.today()
     @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .body) private var weekdayWidth: CGFloat = 26
+    /// The red circle of today, as large as its number needs it.
+    @ScaledMetric(relativeTo: .body) private var dayCircle: CGFloat = 30
 
     private var mode: ProjectCalendar.Mode { week ? .week : .month }
 
@@ -403,29 +407,17 @@ struct ProjectCalendarView: View {
             ? "\(DayText.format(from, "d MMM")) – \(DayText.format(to, "d MMM yyyy"))"
             : DayText.format(week ? from : anchor, "MMMM yyyy")
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.title3.weight(.semibold))
-                    .accessibilityIdentifier("calendarTitle")
-                if week {
-                    Text("Week \(ProjectCalendar.weekNumber(from))")
-                        .foregroundStyle(.secondary)
+            // large letters: the buttons below the title, which else broke in the middle of the month's name
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    period(title, from)
+                    Spacer(minLength: 0)
+                    pageButtons
                 }
-
-                Spacer()
-                Button { page(-1) } label: { Image(systemName: "chevron.left").hitArea(height: 36) }
-                    .accessibilityLabel(week ? String(localized: "Previous week") : String(localized: "Previous month"))
-                    .accessibilityIdentifier("calendarBack")
-                Button {
-                    anchor = today
-                    selected = today
-                } label: {
-                    Text("Today").hitArea(height: 36)
+                VStack(alignment: .leading, spacing: 6) {
+                    period(title, from)
+                    HStack(spacing: 6) { pageButtons }
                 }
-                .accessibilityIdentifier("calendarToday")
-                Button { page(1) } label: { Image(systemName: "chevron.right").hitArea(height: 36) }
-                    .accessibilityLabel(week ? String(localized: "Next week") : String(localized: "Next month"))
-                    .accessibilityIdentifier("calendarNext")
             }
 
             Picker("Period", selection: $week) {
@@ -435,6 +427,36 @@ struct ProjectCalendarView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("calendarPeriod")
         }
+    }
+
+    private func period(_ title: String, _ from: LocalDate) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .accessibilityIdentifier("calendarTitle")
+            if week {
+                Text("Week \(ProjectCalendar.weekNumber(from))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pageButtons: some View {
+        Button { page(-1) } label: { Image(systemName: "chevron.left").hitArea(height: 36) }
+            .accessibilityLabel(week ? String(localized: "Previous week") : String(localized: "Previous month"))
+            .accessibilityIdentifier("calendarBack")
+        Button {
+            anchor = today
+            selected = today
+        } label: {
+            Text("Today").hitArea(height: 36)
+        }
+        .accessibilityIdentifier("calendarToday")
+        Button { page(1) } label: { Image(systemName: "chevron.right").hitArea(height: 36) }
+            .accessibilityLabel(week ? String(localized: "Next week") : String(localized: "Next month"))
+            .accessibilityIdentifier("calendarNext")
     }
 
     private func page(_ by: Int) {
@@ -482,7 +504,8 @@ struct ProjectCalendarView: View {
                     // seven columns on a phone leave no more room: with very large letters the number gets smaller instead of "1…"
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .frame(width: 30, height: 30)
+                    .padding(.horizontal, 2)
+                    .frame(width: min(dayCircle, 40), height: min(dayCircle, 40))
                     .background(Circle().fill(day.isToday ? MatTheme.doRed : .clear))
                 if hasTitles {
                     // room for the titles: the first three, then how many more
@@ -536,8 +559,8 @@ struct ProjectCalendarView: View {
                     .font(.headline)
                 Text("\(day.items.count)")
                     .foregroundStyle(.secondary)
-                Spacer()
                 addButton(day.date)
+                Spacer()
             }
 
             if day.items.isEmpty {
@@ -560,13 +583,16 @@ struct ProjectCalendarView: View {
             HStack(spacing: 8) {
                 Text(RecurrenceText.weekdayShort(day.date.isoWeekday))
                     .foregroundStyle(.secondary)
+                    // the numbers and the "+" of the days stand in a line
+                    .frame(minWidth: weekdayWidth, alignment: .leading)
                 Text("\(day.date.day)")
                     .font(.headline)
                     .foregroundStyle(day.isToday ? Color.white : Color.primary)
-                    .frame(minWidth: 28, minHeight: 28)
+                    .frame(minWidth: dayCircle, minHeight: dayCircle)
                     .background(Circle().fill(day.isToday ? MatTheme.doRed : .clear))
-                Spacer()
+                // at the day, not at the edge: there the round "+" of the page stood on the one of a day
                 addButton(day.date)
+                Spacer()
             }
 
             ForEach(day.items) { item in

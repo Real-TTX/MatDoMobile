@@ -40,16 +40,19 @@ final class TimelineScreenshotTests: XCTestCase {
         if let folder = environment["SCREENSHOT_DIR"], !folder.isEmpty {
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try? IPadScreenshotCase.upright(screenshot).write(to: URL(fileURLWithPath: folder).appendingPathComponent((isPad ? "ipad-" : "") + name + ".png"))
+            LayoutCheck.write(app, (isPad ? "ipad-" : "") + name, to: folder)
         }
     }
 
     /// The switch between the list and the timeline: a tap right after the iPad was turned does not always arrive.
     private func choose(_ look: XCUIElement, _ title: String) {
         for _ in 0..<3 {
-            look.buttons[title].tap()
+            // the button leads to the other one: it no longer says the one that is shown
+            guard look.label == title else { return }
+            look.tap()
             sleep(1)
-            if look.buttons[title].isSelected { return }
         }
+        if look.label != title { return }
         XCTFail("\(title) was not chosen")
     }
 
@@ -70,7 +73,7 @@ final class TimelineScreenshotTests: XCTestCase {
     func test1Day() throws {
         let app = launch("de", "de_DE", "light")
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
-        let look = app.segmentedControls["dayLook"]
+        let look = app.buttons["dayLook"].firstMatch
         XCTAssertTrue(look.waitForExistence(timeout: 20))
         choose(look, "Zeitleiste")
         let report = item(app, "dayBlock", "Bericht für Anna")
@@ -134,7 +137,7 @@ final class TimelineScreenshotTests: XCTestCase {
     func test2Dark() throws {
         let app = launch("en", "en_US", "dark")
         if isPad { XCUIDevice.shared.orientation = .portrait }
-        let look = app.segmentedControls["dayLook"]
+        let look = app.buttons["dayLook"].firstMatch
         XCTAssertTrue(look.waitForExistence(timeout: 20))
         choose(look, "List")
         sleep(1)
@@ -160,7 +163,7 @@ final class TimelineScreenshotTests: XCTestCase {
     /// Larger letters: the hours grow with them.
     func test3LargeLetters() throws {
         let app = launch("de", "de_DE", "light", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
-        let look = app.segmentedControls["dayLook"]
+        let look = app.buttons["dayLook"].firstMatch
         XCTAssertTrue(look.waitForExistence(timeout: 20))
         choose(look, "Zeitleiste")
         XCTAssertTrue(item(app, "dayBlock").waitForExistence(timeout: 5))

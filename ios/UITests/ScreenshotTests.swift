@@ -13,6 +13,7 @@ final class ScreenshotTests: XCTestCase {
                         extra: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(\(environment["SCREENSHOT_LANGUAGE"] ?? "de"))", "-AppleLocale", environment["SCREENSHOT_LOCALE"] ?? "de_DE"]
+        if let size = environment["SCREENSHOT_SIZE"], !size.isEmpty { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         // no question of the system over the list
         app.launchEnvironment["MATDO_NO_ASK"] = "1"
         if reset {
@@ -225,7 +226,8 @@ final class ScreenshotTests: XCTestCase {
         row.press(forDuration: 1.2)
         sleep(1)
         shot(app, "06-menu")
-        app.tap()
+        // beside the menu: with large letters it lies in the middle of the screen
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         if app.buttons.matching(identifier: "Dismiss context menu").firstMatch.exists {
             app.buttons.matching(identifier: "Dismiss context menu").firstMatch.tap()
         }
@@ -276,10 +278,10 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         shot(app, "11b-synced-list")
         app.switches["cloudSync"].coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["Trennen"].firstMatch.waitForExistence(timeout: 5), "it asks first")
+        XCTAssertTrue(app.alerts.buttons["Trennen"].firstMatch.waitForExistence(timeout: 5), "it asks first")
         sleep(1)
         shot(app, "11c-disconnect")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        app.alerts.buttons["Abbrechen"].firstMatch.tap()
         sleep(1)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let about = item(app, "about")
@@ -302,6 +304,7 @@ final class ScreenshotTests: XCTestCase {
         let milk = row(app, "Milch kaufen")
         XCTAssertTrue(milk.waitForExistence(timeout: 30))
         sleep(1)
+        bring(milk, in: app)
         swipeOpen(milk)
         XCTAssertTrue(app.buttons["Planen"].firstMatch.waitForExistence(timeout: 5), "the swipe offers Planen")
         shot(app, "19-swipe-actions")
@@ -317,6 +320,7 @@ final class ScreenshotTests: XCTestCase {
         // swipe → Planen → the sheet → Morgen: off Heute, in Demnächst tomorrow at its time
         let mama = row(app, "Mama anrufen")
         XCTAssertTrue(mama.waitForExistence(timeout: 5))
+        bring(mama, in: app)
         swipeOpen(mama)
         app.buttons["Planen"].firstMatch.tap()
         XCTAssertTrue(app.buttons["dueDone"].waitForExistence(timeout: 5), "the schedule sheet opens")
@@ -329,12 +333,14 @@ final class ScreenshotTests: XCTestCase {
         tabs.element(boundBy: 1).tap()
         let moved = app.descendants(matching: .any).matching(identifier: "task")
             .matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@", "Mama anrufen", "Morgen", "18:00")).firstMatch
+        bring(moved, in: app)
         XCTAssertTrue(moved.waitForExistence(timeout: 5), "tomorrow, still at 18:00")
         tabs.element(boundBy: 0).tap()
         sleep(1)
 
         // the long press: "Planen" opens the same sheet; "Löschen" asks and deletes
         let pills = row(app, "Tabletten nehmen")
+        bring(pills, in: app)
         XCTAssertTrue(pills.waitForExistence(timeout: 5))
         pills.press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["Planen"].firstMatch.waitForExistence(timeout: 5))
@@ -346,6 +352,7 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
 
         let bike = row(app, "Fahrrad reparieren")
+        bring(bike, in: app)
         XCTAssertTrue(bike.waitForExistence(timeout: 5))
         bike.press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["Löschen"].firstMatch.waitForExistence(timeout: 5))
@@ -359,6 +366,7 @@ final class ScreenshotTests: XCTestCase {
         // Heute › Überfällig › "Verschieben": the sheet of the swipe for all of them, only the day
         tabs.element(boundBy: 0).tap()
         let taxes = row(app, "Steuererklärung abgeben")
+        bring(taxes, in: app)
         XCTAssertTrue(taxes.waitForExistence(timeout: 5))
         app.buttons["rescheduleOverdue"].tap()
         XCTAssertTrue(app.buttons["dueDone"].waitForExistence(timeout: 5), "Verschieben opens the schedule sheet")
@@ -441,8 +449,11 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["quickClose"].tap()
 
         // on Heute (the page's day: the text's date was switched off), with what was chosen
-        XCTAssertTrue(row(app, "Belege scannen").waitForExistence(timeout: 5), "added by \u{201E}Fertig\u{201C}")
+        let last = row(app, "Belege scannen")
+        bring(last, in: app)
+        XCTAssertTrue(last.waitForExistence(timeout: 5), "added by \u{201E}Fertig\u{201C}")
         let made = row(app, "Steuern zahlen morgen")
+        bring(made, in: app)
         XCTAssertTrue(made.waitForExistence(timeout: 5), "the date words stay in the title")
         made.tap()
         XCTAssertTrue(app.staticTexts["Belege liegen im Ordner"].waitForExistence(timeout: 5) || app.textViews["Belege liegen im Ordner"].exists
@@ -736,6 +747,7 @@ final class ScreenshotTests: XCTestCase {
         let milk = row(app, "Milch kaufen")
         XCTAssertTrue(milk.waitForExistence(timeout: 30))
         sleep(1)
+        bring(milk, in: app)
         milk.tap()
         let title = app.descendants(matching: .any).matching(identifier: "title").firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
@@ -812,7 +824,7 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         shot(app, "36-delete-label")
         XCTAssertTrue(label.exists, "nothing is gone yet")
-        app.buttons["Label löschen"].firstMatch.tap()
+        app.alerts.buttons["Label löschen"].firstMatch.tap()
         XCTAssertTrue(label.waitForNonExistence(timeout: 5))
 
         app.staticTexts["Haus und Garten"].firstMatch.tap()
@@ -824,7 +836,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Abschnitt „Planung“ löschen?"].waitForExistence(timeout: 5), "the question")
         sleep(1)
         shot(app, "37-delete-section")
-        app.buttons["Abschnitt löschen"].firstMatch.tap()
+        app.alerts.buttons["Abschnitt löschen"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Planung"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(row(app, "Gartenhaus streichen").exists, "its tasks stay in the project")
     }
@@ -845,6 +857,21 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["scheduleCancel"].tap()
     }
 
+    /// Scrolls a list until the row stands between the bars: with large letters it begins below what the screen shows, and a tap would choose a tab.
+    private func bring(_ row: XCUIElement, in app: XCUIApplication) {
+        let top = app.navigationBars.firstMatch.frame.maxY, end = app.tabBars.firstMatch.frame.minY
+        for step in 0 ..< 8 {
+            if row.waitForExistence(timeout: 1) {
+                if row.frame.midY > top && row.frame.midY < end { return }
+                if row.frame.midY >= end { app.swipeUp() } else { app.swipeDown() }
+            } else if step < 3 {
+                app.swipeUp()
+            } else {
+                app.swipeDown()
+            }
+        }
+    }
+
     private func row(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "task").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
     }
@@ -863,15 +890,9 @@ final class ScreenshotTests: XCTestCase {
 
     /// The question before a delete: its "Löschen".
     private func confirmDelete(_ app: XCUIApplication) {
-        let byID = app.buttons["confirmDelete"].firstMatch
-        if byID.waitForExistence(timeout: 5) {
-            byID.tap()
-            return
-        }
-
-        let sheetButton = app.sheets.buttons["Löschen"]
-        XCTAssertTrue(sheetButton.waitForExistence(timeout: 3), "the question before the delete")
-        sheetButton.tap()
+        let button = app.alerts.buttons["Löschen"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8), "the question before the delete")
+        button.tap()
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
@@ -882,6 +903,7 @@ final class ScreenshotTests: XCTestCase {
         add(attachment)
         if let dir = environment["SCREENSHOT_DIR"], !dir.isEmpty {
             try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            LayoutCheck.write(app, name, to: dir)
         }
     }
 }

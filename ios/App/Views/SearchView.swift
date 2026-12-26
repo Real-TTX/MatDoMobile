@@ -252,8 +252,10 @@ struct SearchView: View {
         .onChange(of: filter.renumbered(store.currentID)) { _, current in
             if current != filter { filter = current }
         }
-        .searchable(text: $filter.text, prompt: Text("Tasks, labels, comments"))
+        // always there on the phone: iOS hid the field until the page was drawn down – a search without a field
+        .searchable(text: $filter.text, placement: wide ? .automatic : .navigationBarDrawer(displayMode: .always), prompt: Text("Tasks, labels, comments"))
         .navigationTitle(String(localized: "Search"))
+        .pageBar()
         .toolbar {
             ToolbarItem(placement: .page(wide: wide)) {
                 SortMenu(sort: $sort, descending: $descending)

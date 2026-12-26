@@ -76,6 +76,7 @@ struct ScheduleSheet: View {
             }
             .navigationTitle(String(localized: "Schedule"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -216,14 +217,14 @@ struct TaskActionsHost: ViewModifier {
                     store.update(task.id, Schedule.changes(task, to: value))
                 }
             }
-            .confirmationDialog(doomed.map { String(localized: "Delete “\($0.content)”?") } ?? "",
-                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                                titleVisibility: .visible, presenting: doomed) { task in
+            .alert(doomed.map { String(localized: "Delete “\($0.content)”?") } ?? "",
+                   isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: doomed) { task in
                 Button("Delete", role: .destructive) {
                     store.delete(task.id)
                     deleting = nil
                 }
                 .accessibilityIdentifier("confirmDelete")
+                Button("Cancel", role: .cancel) {}
             } message: { task in
                 if !store.data.descendants(of: task.id).isEmpty {
                     Text("Its sub-tasks go with it.")

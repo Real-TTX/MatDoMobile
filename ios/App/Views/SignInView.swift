@@ -162,6 +162,7 @@ struct SignInView: View {
             .matReadableWidth()
             .navigationTitle(isCloud ? Text(verbatim: "MatCloud") : Text("Server"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {

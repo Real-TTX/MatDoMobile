@@ -27,7 +27,18 @@ struct TaskDetailView: View {
         NavigationStack {
             Group {
                 if let task = draft.task {
-                    form(task)
+                    if onClose == nil {
+                        form(task)
+                            .solidBar()
+                    } else {
+                        // In the column the ground of a bar is white, whatever colour it is given. There the form begins below the bar instead: it touches
+                        // the edge no longer, so nothing of it scrolls under the buttons.
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: 1)
+                            form(task)
+                        }
+                        .background { Color(.systemGroupedBackground).ignoresSafeArea() }
+                    }
                 } else {
                     ContentUnavailableView("This task is gone", systemImage: "questionmark.circle", description: Text("It was deleted, perhaps on another device."))
                 }
@@ -122,21 +133,22 @@ struct TaskDetailView: View {
                 .listRowBackground(onClose == nil ? nil : Color(.secondarySystemGroupedBackground))
         }
         .disabled(task.isReadOnly)
-        .confirmationDialog(String(localized: "Delete “\(live.content)”?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert(String(localized: "Delete “\(live.content)”?"), isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 draft.discard()
                 close()
                 store.delete(taskID)
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             if confirmDelete, !store.data.descendants(of: id).isEmpty {
                 Text("Its sub-tasks go with it.")
             }
         }
-        .confirmationDialog(String(localized: "Delete the comment?"),
-                            isPresented: Binding(get: { doomedComment != nil }, set: { if !$0 { doomedComment = nil } }),
-                            titleVisibility: .visible, presenting: doomedComment) { item in
+        .alert(String(localized: "Delete the comment?"),
+               isPresented: Binding(get: { doomedComment != nil }, set: { if !$0 { doomedComment = nil } }), presenting: doomedComment) { item in
             Button("Delete", role: .destructive) { store.deleteComment(taskID, commentID: item.id) }
+            Button("Cancel", role: .cancel) {}
         }
         .modifier(AttachmentSheets(desk: attachments, store: store, taskID: taskID))
     }
@@ -494,6 +506,7 @@ struct LabelPicker: View {
         }
         .matGroupedBackground()
         .navigationTitle(String(localized: "Labels"))
+        .pageBar()
     }
 }
 
@@ -598,6 +611,7 @@ struct RepeatEditor: View {
             }
         }
         .navigationTitle(String(localized: "Repeat"))
+        .solidBar()
     }
 
     private func row(_ title: String, _ preset: String?) -> some View {

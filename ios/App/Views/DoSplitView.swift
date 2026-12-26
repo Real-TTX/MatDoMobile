@@ -207,11 +207,12 @@ struct DoSidebar: View {
             }
         }
         .matSidebar(fill: MatTheme.doRed, symbols: MatTheme.doRedText)
-        .navigationTitle(store.connection.name)
+        // with two lists the switcher says it: the name stood twice, side by side
+        .navigationTitle(model.connections.count > 1 ? "" : store.connection.name)
         .toolbar {
             if model.connections.count > 1 {
                 ToolbarItem(placement: .topBarLeading) {
-                    ListSwitcher()
+                    ListSwitcher(isInSidebar: true)
                 }
             }
         }

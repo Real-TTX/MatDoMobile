@@ -29,6 +29,7 @@ struct QuickAddView: View {
     let keeper: QuickKeeper
     @Environment(\.dismiss) private var dismiss
     @Environment(\.today) private var today
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var text: String
     @State private var choices: QuickChoices
     @State private var preview = ParsePreview(ParseResult())
@@ -55,10 +56,12 @@ struct QuickAddView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                // large letters: beside the keyboard of an iPad held across there is no room to spare
+                let isTight = typeSize.isAccessibilitySize
+                VStack(alignment: .leading, spacing: isTight ? 6 : 12) {
                     MarkedTextView(text: $text, marks: shown.marks, placeholder: String(localized: "e.g. Call mum tomorrow at 5pm #Family @phone p1"),
                                    turn: added, onSubmit: add)
-                        .frame(minHeight: 44, maxHeight: 140)
+                        .frame(minHeight: 44)
                         .accessibilityIdentifier("quickText")
                     TooLongHint(excess: textExcess)
 
@@ -73,11 +76,14 @@ struct QuickAddView: View {
                         suggestionRow
                     }
 
-                    if !chips.isEmpty || !choices.off.isEmpty {
+                    // in the place of the suggestions: beside them the row of the buttons slid under the foot of the sheet on an iPad with its keyboard
+                    if suggestions.isEmpty && (!chips.isEmpty || !choices.off.isEmpty) {
                         chipRow
                     }
 
+                    // never closer to the chips: what a finger may hit of the two rows would lie over one another
                     toolRow
+                        .padding(.top, isTight ? 6 : 0)
 
                     if added > 0 {
                         Label(String(localized: "Added – type the next one or close."), systemImage: "checkmark.circle.fill")
@@ -86,7 +92,8 @@ struct QuickAddView: View {
                             .accessibilityIdentifier("quickAdded")
                     }
                 }
-                .padding()
+                .padding([.horizontal, .bottom])
+                .padding(.top, isTight ? 6 : nil)
             }
             .scrollDismissesKeyboard(.never)
             .safeAreaInset(edge: .bottom) {
@@ -94,6 +101,7 @@ struct QuickAddView: View {
             }
             .navigationTitle(String(localized: "New task"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar(Self.ground)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(added > 0 ? String(localized: "Done") : String(localized: "Cancel")) {
@@ -623,6 +631,7 @@ struct DeadlineSheet: View {
             }
             .navigationTitle(String(localized: "Deadline"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -643,6 +652,14 @@ struct DeadlineSheet: View {
 
 /// A text field that shows the marks of the parser behind the text (UITextView: SwiftUI's TextField has no attributed text on iOS 17). Return adds.
 struct MarkedTextView: UIViewRepresentable {
+    /// A text view scrolls to the line that is typed before it has grown: with room for all of the text it stands at its first line again.
+    private final class WholeTextView: UITextView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if contentSize.height <= bounds.height + 1, contentOffset.y != 0 { contentOffset = .zero }
+        }
+    }
+
     @Binding var text: String
     let marks: [ParsePreview.Mark]
     let placeholder: String
@@ -650,8 +667,18 @@ struct MarkedTextView: UIViewRepresentable {
     let turn: Int
     let onSubmit: () -> Void
 
+    /// As high as its text, so that every line of it shows – up to this, then it scrolls.
+    static var limit: CGFloat { max(140, UIFont.preferredFont(forTextStyle: .body).lineHeight * 4) }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width > 0, width.isFinite else { return nil }
+        let room = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let hint = text.isEmpty ? uiView.viewWithTag(99)?.sizeThatFits(room).height ?? 0 : 0
+        return CGSize(width: width, height: min(max(uiView.sizeThatFits(room).height, hint).rounded(.up), Self.limit))
+    }
+
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        let view = WholeTextView()
         view.delegate = context.coordinator
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true

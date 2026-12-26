@@ -94,6 +94,7 @@ struct TeamsView: View {
             }
         }
         .navigationTitle(String(localized: "Teams"))
+        .pageBar()
         .toolbar {
             ToolbarItem(placement: .page(wide: wide)) {
                 Button {
@@ -293,6 +294,7 @@ struct TeamView: View {
         .matReadableWidth()
         .disabled(busy)
         .navigationTitle(team.name)
+        .pageBar()
         .toolbar {
             if team.isOwner {
                 ToolbarItem(placement: .page(wide: wide)) {
@@ -318,8 +320,7 @@ struct TeamView: View {
         } message: {
             Text("The person needs an account on this server with exactly this e-mail address.")
         }
-        .confirmationDialog(String(localized: "Remove “\(removing?.name ?? "")” from the team?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible) {
+        .alert(String(localized: "Remove “\(removing?.name ?? "")” from the team?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
                 if let member = removing {
                     run {
@@ -329,21 +330,24 @@ struct TeamView: View {
                 }
                 removing = nil
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Tasks assigned to them lose the assignee.")
         }
-        .confirmationDialog(String(localized: "Leave “\(team.name)”?"), isPresented: $confirmLeave, titleVisibility: .visible) {
+        .alert(String(localized: "Leave “\(team.name)”?"), isPresented: $confirmLeave) {
             Button("Leave the team", role: .destructive) {
                 guard let me = members.first(where: \.isMe) else { return }
                 end { try await $0.removeTeamMember(team.id, member: me.id) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("You no longer see its projects.")
         }
-        .confirmationDialog(String(localized: "Delete “\(team.name)”?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert(String(localized: "Delete “\(team.name)”?"), isPresented: $confirmDelete) {
             Button("Delete team", role: .destructive) {
                 end { try await $0.deleteTeam(team.id) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its projects become your own projects; the other members no longer see them.")
         }
@@ -498,6 +502,7 @@ struct TeamEditor: View {
             .disabled(busy)
             .navigationTitle(team == nil ? String(localized: "New team") : String(localized: "Edit team"))
             .navigationBarTitleDisplayMode(.inline)
+            .solidBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -658,6 +663,7 @@ struct PutzplanView: View {
         }
         .navigationTitle(String(localized: "Cleaning plan"))
         .navigationBarTitleDisplayMode(.inline)
+        .solidBar()
         .task(id: week) { await load() }
         .refreshable { await load() }
     }
@@ -804,5 +810,7 @@ struct RotationPicker: View {
         .matGroupedBackground()
         .environment(\.editMode, .constant(.active))
         .navigationTitle(String(localized: "Takes turns"))
+        // also in the column of the iPad, where a ground would be white
+        .pageBar()
     }
 }
