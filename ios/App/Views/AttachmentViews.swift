@@ -87,7 +87,7 @@ struct AttachmentsSection: View {
             } header: {
                 Text("Attachments")
             } footer: {
-                if store.isCloud { Text("Attachments stay on this iPhone.") }
+                if store.isCloud && !store.isMatDo { Text("Attachments stay on this iPhone.") }
             }
         }
     }

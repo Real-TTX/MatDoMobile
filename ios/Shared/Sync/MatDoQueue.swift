@@ -48,7 +48,19 @@ struct MatDoLook {
 extension ListSnapshot {
     /// MatDo's id of a record; nil for one made here that MatDo does not have.
     func known(_ id: String) -> String? {
-        PendingOp.isLocal(id) ? idMap[id] ?? entryIDs[id] : id
+        let now = current(id)
+        return PendingOp.isLocal(now) ? nil : now
+    }
+
+    /// The id a record has now: the old one of a list that was moved onto MatDo's module → `local-…` → MatDo's number. A number is always MatDo's own.
+    func current(_ id: String) -> String {
+        var now = id
+        for _ in 0 ..< 4 {
+            guard Int64(now) == nil, let next = idMap[now] ?? entryIDs[now], next != now else { break }
+            now = next
+        }
+
+        return now
     }
 
     // MARK: deleted here while a call waited
@@ -293,7 +305,12 @@ extension ListSnapshot {
                         rename(local, to: section.id)
                     }
                 } else {
+                    // made together with its sections (the move of a MatCloud list): each of them is the one of its name in the answer
+                    let made = data.projects[local]?.sections ?? []
                     rename(local, to: project.id)
+                    for section in made where op.body?["sections"] != nil && PendingOp.isLocal(section.id) {
+                        if let same = project.sections.first(where: { $0.name.isKeptName(of: section.name) }) { rename(section.id, to: same.id) }
+                    }
                 }
             }
 
