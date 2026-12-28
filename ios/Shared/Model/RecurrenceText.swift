@@ -39,7 +39,7 @@ enum RecurrenceText {
         }
 
         if let until = r.until {
-            text = String(localized: "\(text) until \(DayText.withYear(until))")
+            text = String(localized: "\(text) until \(DayText.withYear(until, locale: locale))")
         }
 
         return text
