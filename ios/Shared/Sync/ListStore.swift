@@ -127,7 +127,9 @@ struct ListIndex: Sendable {
 /// offline) and goes to the server by the sync. **MatDo**: the change feed (`changes?since=`, a full one replaces everything), the offline queue of calls
 /// replayed in order (its rules: `MatDoQueue.swift`), `events` while the app is in front. **MatCloud**: the items of app `do` (changes, the long poll while
 /// in front, push); a push that lost is merged per field against its base and pushed again; check-offs follow MatDo's rules (`ListData`). A 401 signs the
-/// list out with a message. **This iPhone** (`local`): a MatCloud list without the sync – the same records, changed by the same code (`keepsRecords`),
+/// list out with a message. **MatCloud with MatDo's module** (MatDesign `docs/PRODUCT-MODULES.md` section 4): as soon as `GET <cloud>/api/v1/do/me` answers, the
+/// list is moved once (`ModuleMove`) and is a MatDo list on MatCloud from then on (`cloudModule`: MatDo's calls at `/api/v1/do` with the cloud's token); 404 =
+/// an older MatCloud, the general sync stays. **This iPhone** (`local`): a MatCloud list without the sync – the same records, changed by the same code (`keepsRecords`),
 /// nothing to push. A list has ONE store as long as it is on this iPhone: two of them would write the same file.
 @MainActor
 @Observable
@@ -144,6 +146,8 @@ final class ListStore {
     /// Changes not on the server yet.
     private(set) var pending = 0
     private(set) var me: MatDoMe?
+    /// A MatCloud list whose cloud has MatDo's module: it speaks MatDo's API there (`ListSnapshot.cloudModule`).
+    private(set) var cloudModule = false
     /// What a server did not take of a change, until the person was told of it (`toldOfMessage`).
     private(set) var message: String?
     /// The files that are not at MatDo yet.
@@ -176,6 +180,11 @@ final class ListStore {
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     /// `me` was read since the start.
     @ObservationIgnored private var meRead = false
+    /// When the cloud of a MatCloud list was last asked whether it has MatDo's module (`GET /api/v1/do/me`): once per start, then every
+    /// `moduleInterval` while it answers 404, and at once when the general sync refuses a push (403: the cloud switched meanwhile).
+    @ObservationIgnored private var moduleAsked: Date?
+    /// How long a 404 of `/api/v1/do/me` holds (tests set it).
+    @ObservationIgnored var moduleInterval: TimeInterval = 600
     /// The writer of the file while it runs; `flush` waits for it.
     @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored private var writeLater: Task<Void, Never>?
@@ -203,13 +212,14 @@ final class ListStore {
 
     /// A list on this iPhone that syncs with MatCloud.
     var isCloud: Bool { connection.syncsWithCloud }
-    var isMatDo: Bool { connection.kind == .matdo }
+    /// The list speaks MatDo's API: a MatDo server, or a MatCloud list whose cloud has MatDo's module (teams, comments, MatDo's quick add …).
+    var isMatDo: Bool { connection.kind == .matdo || (isCloud && cloudModule) }
     /// A list on this iPhone (synced with MatCloud or not).
     var isLocal: Bool { connection.kind == .local }
     /// On this iPhone only: nothing to sync.
     var isUnsynced: Bool { isLocal && !isCloud }
-    /// The records themselves are what changes (a list on this iPhone: FORMAT.md); a MatDo list sends calls instead.
-    var keepsRecords: Bool { isLocal }
+    /// The records themselves are what changes (a list on this iPhone: FORMAT.md); a MatDo list – also one on MatCloud's module – sends calls instead.
+    var keepsRecords: Bool { isLocal && !cloudModule }
     private var token: String? {
         guard case .value(let token) = keptToken() else { return nil }
         return token
@@ -416,7 +426,9 @@ final class ListStore {
             index = ListIndex(snapshot.data)
         }
 
-        let waiting = isCloud ? snapshot.dirty.count : isMatDo ? snapshot.queue.count + snapshot.stuck.count + snapshot.files.count : 0
+        // before what depends on it
+        if cloudModule != snapshot.cloudModule { cloudModule = snapshot.cloudModule }
+        let waiting = isMatDo ? snapshot.queue.count + snapshot.stuck.count + snapshot.files.count : isCloud ? snapshot.dirty.count : 0
         if pending != waiting { pending = waiting }
         if waitingFiles != snapshot.files { waitingFiles = snapshot.files }
         if lastSync != snapshot.lastSync { lastSync = snapshot.lastSync }
@@ -537,10 +549,10 @@ final class ListStore {
         isSyncing = true
         if snapshot.lastSync == nil { isLoading = true }
         do {
-            if isCloud {
-                try await syncCloud(MatCloudClient(server: server, token: token, userAgent: Self.userAgent, session: session))
+            if isCloud && !snapshot.cloudModule {
+                try await syncCloudOrMove(server: server, token: token)
             } else {
-                try await syncMatDo(MatDoAPI(server: server, token: token, session: session))
+                try await syncMatDo(matDoAPI(server: server, token: token))
             }
 
             snapshot.lastSync = now()
@@ -607,6 +619,11 @@ final class ListStore {
     }
 
     // MARK: MatDo
+
+    /// MatDo's API of this list: the server's `/api/apps/v1`, or MatDo's module of the cloud (`/api/v1/do`, the protocol header).
+    private func matDoAPI(server: URL, token: String) -> MatDoAPI {
+        isCloud ? MatDoAPI.cloud(server: server, token: token, userAgent: Self.userAgent, session: session) : MatDoAPI(server: server, token: token, session: session)
+    }
 
     private func syncMatDo(_ api: MatDoAPI) async throws {
         if snapshot.me == nil && !snapshot.queue.isEmpty {
@@ -856,9 +873,133 @@ final class ListStore {
         snapshot.enqueue(op)
     }
 
-    // MARK: MatCloud
+    // MARK: MatCloud, and MatDo's module on it
 
     private static let collections: Set<String> = ["projects", "labels", "tasks", "settings"]
+
+    /// The cloud is asked again whether it has MatDo's module.
+    private var moduleDue: Bool {
+        moduleAsked.map { now().timeIntervalSince($0) >= moduleInterval } ?? true
+    }
+
+    /// A MatCloud list: when the cloud has MatDo's module (`GET /api/v1/do/me`), the list moves onto it and syncs as a MatDo list; otherwise the general sync
+    /// of app `do` (pull, push). A push the general sync refuses with 403 (`projects`, `tasks` … after the switch) asks for the module at once.
+    private func syncCloudOrMove(server: URL, token: String) async throws {
+        let api = MatDoAPI.cloud(server: server, token: token, userAgent: Self.userAgent, session: session)
+        let client = MatCloudClient(server: server, token: token, userAgent: Self.userAgent, session: session)
+        if moduleDue, let me = try await askModule(api) {
+            try await moveToModule(api, client, me: me, changed: [:])
+            return
+        }
+
+        // a merge gives a record the time of the merge: the move wants to know when it was really changed here
+        let changed = changeTimes
+        do {
+            try await syncCloud(client)
+        } catch let error as MatAPIError where error.status == 403 {
+            moduleAsked = nil
+            guard let me = try await askModule(api) else {
+                throw error
+            }
+
+            try await moveToModule(api, client, me: me, changed: changed)
+        }
+    }
+
+    /// When each record that is not pushed yet was changed here.
+    private var changeTimes: [String: Date] {
+        var times = snapshot.dirty
+        for key in snapshot.dirty.keys {
+            let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+            if parts.count == 2, let moment = record(parts[0], parts[1])?["updatedAt"]?.string.flatMap(ISODate.parse) { times[key] = moment }
+        }
+
+        return times
+    }
+
+    /// MatDo's `me` when the cloud has MatDo's module; nil for an older MatCloud (404, 401, or an answer that is not MatDo's `me`: the general sync stays, asked
+    /// again after `moduleInterval`). A MatCloud before the module answers every address of `/api` it does not know with 401, whatever the token (measured
+    /// 28.12.2026 with 0.1.237): whether this iPhone is still signed in says the general sync, which comes next. 403 (the app is switched off) is thrown as from any call, a network failure too (the
+    /// general sync would fail alike); a 5xx keeps the general sync and asks again at the next sync.
+    private func askModule(_ api: MatDoAPI) async throws -> MatDoMe? {
+        do {
+            let answer = try await api.call("GET", "me")
+            moduleAsked = now()
+            guard let answer, answer.object != nil, answer["features"]?.array != nil || answer["id"]?.text != nil else {
+                return nil
+            }
+
+            return MatDoMe(json: answer)
+        } catch let error as MatAPIError {
+            switch error.status {
+            case 403, 0, 408, 429:
+                throw error
+            case 500...:
+                moduleAsked = nil
+                return nil
+            default:
+                moduleAsked = now()
+                return nil
+            }
+        } catch let error as URLError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // an answer that is no JSON: not MatDo's module
+            moduleAsked = now()
+            return nil
+        }
+    }
+
+    /// The move onto MatDo's module of the cloud, once: `legacy-ids` and MatDo's full feed, then `ModuleMove` turns the snapshot into a MatDo list's – this
+    /// device's changes not pushed yet as the queue, the old ids in `idMap` – saved before anything is sent; then the queue and the feed as for any MatDo list.
+    /// First what the other devices had pushed before the switch is read from the general sync (it stays readable): it was moved, too, and is no change made
+    /// in MatDo later. An old state of this iPhone never goes over one of those (`ModuleMove`).
+    /// - Parameter changed: when the records were changed here, where the snapshot does not say it any more.
+    private func moveToModule(_ api: MatDoAPI, _ client: MatCloudClient, me: MatDoMe, changed: [String: Date]) async throws {
+        // MatCloud moves the account's items at its first request to /api/v1/do (`me` was it); then it knows their old keys
+        let legacy: [LegacyID]
+        let feed: MatDoChanges
+        let items: [SyncItem]
+        let since = snapshot.latest
+        do {
+            items = try await client.allChanges(since: since).items
+            legacy = try await api.legacyIDs()
+            feed = try await api.changes(since: nil)
+        } catch {
+            // nothing moved here yet: the next sync asks again
+            moduleAsked = nil
+            throw error
+        }
+
+        try Task.checkCancellation()
+        guard isCloud, !snapshot.cloudModule, !isForgotten else { return }
+        let times = changeTimes.merging(changed) { min($0, $1) }
+        for item in items {
+            applyRemote(item, isWhole: since == 0)
+        }
+
+        let tasks = Array(snapshot.data.tasks.keys)
+        snapshot = ModuleMove.plan(snapshot, legacy: legacy, feed: feed, me: me, changed: times)
+        meRead = true
+        if me.has("attachments") { sendFilesOfThisDevice(tasks) }
+        save()
+        publish()
+        try await syncMatDo(api)
+    }
+
+    /// Files attached before the list was synced lay only on this iPhone, the general sync has no room for them: MatDo gets them now. One that cannot be moved
+    /// stays where it is.
+    private func sendFilesOfThisDevice(_ tasks: [String]) {
+        for task in tasks {
+            for attached in files.attached(to: task) {
+                guard let url = attached.file, snapshot.data.tasks[snapshot.current(task)] != nil else { continue }
+                let file = WaitingFile(task: task, name: attached.name, size: attached.size, madeAt: attached.at ?? now())
+                if (try? files.keep(url, as: file)) != nil { snapshot.files.append(file) }
+            }
+        }
+    }
 
     private func syncCloud(_ client: MatCloudClient) async throws {
         let since = snapshot.latest
@@ -899,7 +1040,7 @@ final class ListStore {
     /// The cloud is read from the start with the next sync: its data was deleted there, or an older backup is back, or nobody knows (signed in again). `bases`
     /// stay – they tell what this list had there (`sendWhatIsMissing`).
     func readAgain() {
-        guard isCloud else { return }
+        guard isCloud, !snapshot.cloudModule else { return }
         snapshot.latest = 0
         save()
     }
@@ -1142,6 +1283,7 @@ final class ListStore {
         snapshot.tooLong = [:]
         snapshot.libraries = [:]
         snapshot.lastSync = nil
+        leaveModule()
         /// A record that was synced with this account before and is as it was then: another device may have changed it since, and that must win.
         func isAsItWas(_ collection: String, _ id: String) -> Bool {
             guard let base = snapshot.bases[ListSnapshot.key(collection, id)]?.object, let mine = record(collection, id) else { return false }
@@ -1172,14 +1314,34 @@ final class ListStore {
         snapshot.libraries = [:]
         snapshot.linkBasics = false
         snapshot.lastSync = nil
+        leaveModule()
         save()
         publish()
         await flush()
     }
 
+    /// A list that was on MatDo's module keeps its records (MatDo's ids); what MatDo's sync kept goes. A file that still waited stays with its task.
+    private func leaveModule() {
+        guard snapshot.cloudModule else { return }
+        for file in snapshot.files where !file.isRemoved {
+            try? files.attach(files.waiting(file), named: file.name, to: snapshot.current(file.task), at: file.madeAt)
+        }
+
+        snapshot.files.forEach(files.drop)
+        snapshot.files = []
+        snapshot.cloudModule = false
+        snapshot.queue = []
+        snapshot.stuck = []
+        snapshot.cursor = nil
+        snapshot.me = nil
+        moduleAsked = nil
+        meRead = false
+        fileChanges += 1
+    }
+
     /// Marks items to be pushed (a list on this iPhone pushes nothing).
     private func dirty(_ collection: String, _ ids: [String]) {
-        guard isCloud else { return }
+        guard isCloud && !snapshot.cloudModule else { return }
         for id in ids {
             let key = ListSnapshot.key(collection, id)
             var moment = now()
@@ -1228,10 +1390,10 @@ final class ListStore {
                 break
             }
 
-            if isCloud {
+            if isCloud && !snapshot.cloudModule {
                 let client = MatCloudClient(server: server, token: token, userAgent: Self.userAgent, session: session)
                 var isBehind = false
-                while !Task.isCancelled {
+                while !Task.isCancelled && !snapshot.cloudModule {
                     do {
                         let since = snapshot.latest
                         let latest = try await client.wait(since: since, timeout: 25)
@@ -1249,7 +1411,7 @@ final class ListStore {
                         }
 
                         isBehind = false
-                        if latest > snapshot.latest || snapshot.dirty.contains(where: { snapshot.tooLong[$0.key] != $0.value }) {
+                        if latest > snapshot.latest || moduleDue || snapshot.dirty.contains(where: { snapshot.tooLong[$0.key] != $0.value }) {
                             await sync()
                         }
                     } catch {
@@ -1266,7 +1428,7 @@ final class ListStore {
                     }
                 }
             } else {
-                let api = MatDoAPI(server: server, token: token, session: session)
+                let api = matDoAPI(server: server, token: token)
                 if me?.has("events") == true {
                     try? await api.events { [weak self] in await self?.sync() }
                 }
@@ -1286,7 +1448,7 @@ final class ListStore {
     /// The id a record has now: one made here (`local-…`) has MatDo's number once MatDo answered. A page, a sheet, a notification or a widget that was
     /// opened before keeps the old id – every way into the store takes either.
     func currentID(_ id: String) -> String {
-        snapshot.known(id) ?? id
+        snapshot.current(id)
     }
 
     func task(_ id: String) -> DoTask? { data.tasks[currentID(id)] }
@@ -2259,7 +2421,7 @@ final class ListStore {
     /// MatDo's API of this list for what needs the network (the teams, the plan of a team); nil for a list on this iPhone or without a token.
     var api: MatDoAPI? {
         guard isMatDo, let token, let server = connection.serverURL else { return nil }
-        return MatDoAPI(server: server, token: token, session: session)
+        return matDoAPI(server: server, token: token)
     }
 
     /// MatDo manages its teams through the app (`teamAdmin`); an older MatDo only shows the team projects.

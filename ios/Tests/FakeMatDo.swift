@@ -6,12 +6,14 @@ import MatKit
 /// PATCH, complete, reopen, delete, comments – a `clientId` given twice answers the same task), projects, sections, labels, `parse`. It refuses what MatDo
 /// refuses, in the same order: an id it does not know, a name that is taken, an empty title – labels only after the task is saved. For the tests: offline, an
 /// answer that is lost after the work was done or comes later, an answer of a proxy, a revoked token, a day and a time zone of its own.
+/// As **MatDo's module of a MatCloud** (`FakeCloud.module`): `prefix` `/api/v1/do/`, the cloud's token, `adopt` moves the cloud's items in as MatCloud's import
+/// does and answers their `legacy-ids`.
 final class FakeMatDo: FakeServer, @unchecked Sendable {
     private let lock = NSLock()
     var data = ListData()
     private var rev: Int64 = 0
     private var nextID = 100
-    private var clientIDs: [String: String] = [:]
+    private(set) var clientIDs: [String: String] = [:]
     private var deleted: [(kind: String, id: String, rev: Int64)] = []
     /// The day MatDo has: it reads a text and counts a check-off from it.
     var today = LocalDate(2026, 10, 19)!
@@ -36,6 +38,10 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
     var members: [JSONValue] = [["id": "70", "userId": "1", "name": "Admin", "email": "admin@example.com", "role": "owner", "isMe": true],
                                 ["id": "71", "userId": "5", "name": "Ben", "email": "ben@example.com", "role": "member", "isMe": false]]
     private(set) var calls: [String] = []
+    /// The calls with their bodies (null without one).
+    private(set) var sent: [(call: String, body: JSONValue)] = []
+    /// Where the API is (`/api/apps/v1/`; MatDo's module on MatCloud: `/api/v1/do/`).
+    var prefix = "/api/apps/v1/"
     /// The body of the last call of each kind ("PATCH projects/2").
     private(set) var bodies: [String: JSONValue] = [:]
     /// Every call that contains the text ends in MatDo's page for an error of its own, and nothing is done.
@@ -48,18 +54,100 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
     private var stopped: [String] = []
     private var waiting: [@Sendable () -> Void] = []
 
-    init() {
+    /// - Parameter seeded: with a project "Arbeit" (section "Planung") and a label "telefon" beside the inbox (else only the inbox, a new account).
+    init(seeded: Bool = true) {
         var inbox = DoProject.new(name: "Eingang", isInbox: true, sortOrder: 0, by: "server")
         inbox.fields["id"] = "1"
+        save(project: inbox)
+        data.settings = DoSettings.defaults(by: "server")
+        guard seeded else { return }
         var work = DoProject.new(name: "Arbeit", color: "#246fe0", sortOrder: 1, by: "server")
         work.fields["id"] = "2"
         work.sections = [DoSection(id: "20", name: "Planung", sortOrder: 0)]
         var label = DoLabel.new(name: "telefon", sortOrder: 0, by: "server")
         label.fields["id"] = "30"
-        save(project: inbox)
         save(project: work)
         save(label: label)
-        data.settings = DoSettings.defaults(by: "server")
+    }
+
+    /// MatCloud's import (MatDesign PRODUCT-MODULES.md section 5): the items of the general sync of `do` become MatDo's records with new ids – the
+    /// inbox is MatDo's inbox, tombstones are left, a task keeps its old key as its `clientId` (a create of it with that clientId answers it) –; answers
+    /// the `legacy-ids`.
+    func adopt(_ cloud: FakeCloud) -> [JSONValue] {
+        func records(_ collection: String) -> [[String: JSONValue]] {
+            cloud.items(collection).filter { !$0.isDeleted }.compactMap { $0.data.flatMap { try? JSONValue.parse($0) }?.object }
+        }
+
+        return lock.withLock {
+            var legacy: [JSONValue] = []
+            func remember(_ kind: String, _ old: String, _ id: String) {
+                legacy.append(["kind": .string(kind), "old": .string(old), "id": .string(id)])
+            }
+
+            var projects: [String: String] = [:]
+            var sections: [String: String] = [:]
+            for fields in records("projects") {
+                let old = fields["id"]?.text ?? ""
+                var project = DoProject(fields: fields)
+                let id = project.isInbox ? "1" : newID()
+                if project.isInbox, let inbox = data.projects["1"] {
+                    project = inbox
+                } else {
+                    project.fields["id"] = .string(id)
+                }
+
+                project.sections = DoProject(fields: fields).sections.map { section in
+                    let new = newID()
+                    sections[section.id] = new
+                    remember("section", section.id, new)
+                    return DoSection(id: new, name: section.name, sortOrder: Int(section.sortOrder))
+                }
+                projects[old] = id
+                remember("project", old, id)
+                save(project: project)
+            }
+
+            var labels: [String: String] = [:]
+            for fields in records("labels") {
+                var label = DoLabel(fields: fields)
+                let id = newID()
+                labels[label.id] = id
+                remember("label", label.id, id)
+                label.fields["id"] = .string(id)
+                save(label: label)
+            }
+
+            let moved = records("tasks")
+            var tasks: [String: String] = [:]
+            for fields in moved {
+                tasks[fields["id"]?.text ?? ""] = newID()
+            }
+
+            for fields in moved {
+                var task = DoTask(fields: fields)
+                let old = task.id
+                task.fields["id"] = .string(tasks[old]!)
+                task.projectId = task.projectId.flatMap { projects[$0] } ?? "1"
+                task.sectionId = task.sectionId.flatMap { sections[$0] }
+                task.parentId = task.parentId.flatMap { tasks[$0] }
+                task.labels = task.labels.compactMap { labels[$0] }
+                task.comments = task.comments.map { comment in
+                    var comment = comment
+                    comment.fields["id"] = .string(newID())
+                    return comment
+                }
+                task.completions = task.completions.map { entry in
+                    var entry = entry
+                    entry.fields["id"] = .string(newID())
+                    return entry
+                }
+                remember("task", old, task.id)
+                clientIDs[old] = task.id
+                save(task: task)
+            }
+
+            return legacy
+        }
     }
 
     // MARK: what goes wrong on the way
@@ -294,7 +382,7 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
             return
         }
 
-        guard let path = request.path(below: "/api/apps/v1/") else {
+        guard let path = request.path(below: prefix) else {
             reply(.error(404, "Nicht gefunden."))
             return
         }
@@ -307,7 +395,10 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
             return true
         }
         if isStopped { return }
-        lock.withLock { calls.append(call) }
+        lock.withLock {
+            calls.append(call)
+            sent.append((call, (try? JSONValue.parse(body)) ?? .null))
+        }
         if path == "device/start" {
             reply(.json(200, ["deviceCode": "dc", "userCode": "WXYZ-1234", "verificationUrl": "https://matdo.test/Account/Apps/Link?code=WXYZ-1234", "interval": 1, "expiresIn": 600]))
             return
@@ -516,6 +607,12 @@ final class FakeMatDo: FakeServer, @unchecked Sendable {
             if let team = body["teamId"]?.text {
                 p.fields["teamId"] = .string(team)
                 p.fields["teamName"] = "WG"
+            }
+            for key in ["parentId", "isFavorite", "isArchived", "sortOrder", "view"] where body[key] != nil {
+                p.fields[key] = body[key]
+            }
+            p.sections = (body["sections"]?.array ?? []).enumerated().map { index, entry in
+                DoSection(id: newID(), name: entry.string ?? entry["name"]?.string ?? "", sortOrder: Int(entry["sortOrder"]?.int ?? Int64(index)))
             }
             save(project: p)
             return .json(201, data.projects[p.id]!.json)

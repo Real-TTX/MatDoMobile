@@ -38,7 +38,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
 - **Connections** (`Shared/Account.swift`): two kinds (user 10.12.2026: "Lokal ist immer der Sync zur MatCloud – nicht separat führen"):
   `local` = a list on this iPhone, optionally **synced with MatCloud** (`server` = the cloud, default https://matcloud.info, + `accountName`; empty =
   not synced; `syncsWithCloud`) – like a folder of MatDo Desktop that MatCloud mirrors; and `matdo` (a server: the server is the truth). Several
-  local lists; at most ONE per cloud account syncs (FORMAT.md: an account has one cloud list). MatCloud has several addresses (MatKit `MatCloudAddress`); a new
+  local lists; at most ONE per cloud account syncs (FORMAT.md: an account has one cloud list). A cloud with **MatDo's module** makes that list a MatDo list on MatCloud (below) – the connection stays `local` with the sync on. MatCloud has several addresses (MatKit `MatCloudAddress`); a new
   sign-in always begins with the main one (`signInServer`). A `matcloud` connection of 0.1 is read
   as `local` with the sync on (`wasCloudList`; `Connections.stored` moves its snapshot into the folder of the local lists and saves – same id, same token,
   same cursor: nothing is downloaded again). Name, address and account in the app group's defaults; the token in the keychain (`token.<id>`, the app
@@ -149,6 +149,28 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   (`ensureBasics`; two devices that do it at once write the same record); another project with `isInbox` (by hand, an older client) gives its tasks to
   `inbox` – without their sections – and goes (`ListData.adoptStrayInboxes`). A MatDo list keeps MatDo's inbox (its number). Live while in front: MatDo `events` (SSE) + every
   30 s, the cloud's long poll; at the start, on returning to the app, by pull to refresh and after every change.
+  **MatCloud with MatDo's module** (MatDesign `docs/PRODUCT-MODULES.md` sections 4–5, MatCloud PR #7; the apps ship BEFORE the server switches, so
+  both paths work): a synced list asks `GET <cloud>/api/v1/do/me` at its first sync after a start, then every `moduleInterval` (10 min) while it answers
+  404 or 401 (a MatCloud before the module answers every address it does not know with 401: only the general sync says that the iPhone is signed out), and at once when the general sync refuses a push with 403 (after the switch `projects`/`labels`/`tasks`/`settings` take no pushes). 404 (or no
+  MatDo `me`, or a 5xx) = an older MatCloud: the general sync as above. 200 = **the move, once** (`ListStore.moveToModule` → `ModuleMove.plan`, pure,
+  `Shared/Sync/ModuleMove.swift`): `legacy-ids` (MatCloud moved the account's items at its first request to `/api/v1/do`, so `me` comes first) and MatDo's
+  full feed, then the snapshot becomes a MatDo list's – every record under MatDo's id (`legacy-ids`; MatDo has the same id; the inbox is MatDo's; a project
+  or label made here whose name MatDo has is that one; else `local-<old id>` until MatDo answers), the old ids in `idMap` (`currentID` follows
+  old → `local-…` → number: widgets' actions and links, reminders, App Intents entities keep working), and what was not pushed (`dirty` against `bases`)
+  as the queue: changed = `PATCH` with only the fields changed against the base (no base: against MatDo's version; a sub-task moved with its parent sends no
+  `projectId`; an unpushed inbox and a record matched by name send nothing), a check-off/reopen as `complete`/`reopen` (its moved dates not sent), new
+  comments, a comment deleted here (MatDo's of the same text); made here = `POST` (a task with `clientId` = its old uuid – MatCloud's import stores the old key as the moved task's `ClientId`, so a create of a
+  task the cloud already had answers that task –, then its check-off and comments;
+  a project with its `sections` – `settle` renames them by name); deleted = `DELETE`; projects, sections, labels, tasks (parents first), deletes.
+  **An old state of this iPhone never goes over a newer one** (28.12.2026, as MatDo Desktop): what other devices had pushed before the switch is read from the general sync first; MatCloud's
+  import gives every record its own time, so only a later time TOGETHER with a value that is not the base's any more means "changed in MatDo later" – then that field is not sent
+  (`changedThere`), a deleted record stays (`isKept`; so do its project and the tasks above it, and a project somebody put a new task into), a check-off is not made twice; without a base
+  the later version counts as a whole. Files attached before the list was synced go up as `WaitingFile`s.
+  `settings` is not replayed (MatDo's keywords, `me.keywords`, changed in its web: `/Do/Account/Keywords`). Saved at once (`ListSnapshot.cloudModule`),
+  then the queue and the feed as any MatDo list – `isMatDo` is true (teams, comments, MatDo's quick add and `parse` from `me.features`), `keepsRecords`
+  false, `MatDoAPI.cloud` = `<cloud>/api/v1/do` with the cloud's device token and `X-MatCloud-Protocol: 1` on every request (no `device/start`: the
+  sign-in stays MatCloud's); errors `{ message, field }` (MatCloud) and `{ error, message, field }` (MatDo) both read by `MatAPIError`; 401 signs the list
+  out as before. `libraries` is not touched (only kept). Switching the sync off keeps the records (MatDo's ids) and drops queue, cursor and the module.
 - **The day** is `AppModel.day`, the pages take it from the environment (`\.today`; never `LocalDate.today()` in a body – nothing would draw it again): `checkDay` in
   front, with a link of a widget and at `significantTimeChange` (midnight, another zone); reminders and widgets follow. **What a day brings is the person's own**
   (`ListStore.isMine`, `due(by:)`: given to nobody or to oneself, as MatDo's web): Heute, Demnächst, the numbers, the widgets' Today/Upcoming, `GetTasksIntent`,
@@ -359,7 +381,8 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   check-off, reopen, schedule (a day, time and rule, then none) and delete against the test MatDo (skipped without); `LiveQueueTests` (the same two values) what waited without a network, names another device was faster with, places that went;
   `LiveCloudTests` a list in a test MatCloud: `MATDO_CLOUD_SERVER`, `MATDO_CLOUD_TOKEN` and `MATDO_CLOUD_TOKEN2`, two devices of one account. All three delete what they made. The unit tests talk to `FakeCloud` and `FakeMatDo` (`Tests/FakeMatDo.swift`) through
   `FakeServerProtocol` (offline, a lost or a held answer, the answer of a proxy, a push that loses or is refused, a revoked token; `FakeMatDo` refuses what MatDo
-  refuses, in its order, and has a day and a time zone of its own). `MatDoQueueTests`: a refused label, project and name, what was made and deleted again,
+  refuses, in its order, and has a day and a time zone of its own). `ModuleStoreTests`: a `FakeCloud` with `module` (a `FakeMatDo` at `prefix` `/api/v1/do/`; `adopt` = MatCloud's import, 403 for a push outside `libraries`, 404 without it): asked again after the
+  interval, the move with its replay, nothing twice, nothing old over something newer, files, 401, the protocol header. `MatDoQueueTests`: a refused label, project and name, what was made and deleted again,
   answers that are not MatDo's, every call whose answer is lost made once – also after a restart –, texts and check-offs sent on a later day, the ids of
   before, the queue of the version before.
   `SavingTests`: a damaged, newer, locked or unwritable file, connections that cannot be read. `AppModelTests`: one store per list through a new name, a
