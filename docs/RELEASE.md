@@ -2,7 +2,7 @@
 
 The steps are the same for every app of the family (MatPhotoMobile, MatPaperMobile, MatDoMobile …); the commands run in `ios/`.
 
-TestFlight first: the app on the person's iPhone and on up to 100 testers of the team, without App Review. The App Store later (the list at the end).
+TestFlight first: the app on the person's iPhone and on up to 100 testers of the team, without App Review. The App Store: at the end.
 
 ## Once: the account (the person, nobody else)
 
@@ -65,16 +65,28 @@ App Store Connect processes a build for some 5–15 minutes; then it is in TestF
 
 ## The privacy manifests
 
-`ios/Resources/PrivacyInfo.xcprivacy` (the app) and `ios/Widgets/PrivacyInfo.xcprivacy`: no tracking, no data collected (the
-tasks are on the iPhone, in the MatCloud account or on the MatDo server the person connects), and the reasons of the APIs with a required reason it uses – UserDefaults
+`ios/Resources/PrivacyInfo.xcprivacy` (the app) and `ios/Widgets/PrivacyInfo.xcprivacy`: no tracking; the app names what a person
+who syncs with MatCloud, the maker's own server, has there (App Privacy below), the widgets collect nothing; and the reasons of the APIs with a required reason it uses – UserDefaults
 (`CA92.1`, the app group `1C8F.1`). A new use of such an API goes in there,
 else App Store Connect warns or refuses.
 
-## Later: the App Store
+## The App Store
 
-- The privacy policy URL and the support URL: the pages on matthix.de above.
-- App Privacy in App Store Connect: "Data Not Collected" (as the manifests say); the age rating; the trader status of the EU (DSA).
-- Texts and screenshots in German and English (6.9" iPhone: the iPhone 18 Pro Max of `scripts/mac.sh screenshots`). The app is for iPhone and iPad
-  (`TARGETED_DEVICE_FAMILY` 1,2): the iPad needs screenshots of its own and is reviewed too – or the first release is for the iPhone alone.
-- **App Review**: a list on the iPhone needs no account, so the app can be tried without a demo server; for the sync and the teams the notes for the review need an
-  account of a server reachable from the internet with invented tasks only, and the steps of the sign-in in the browser.
+The texts, the pictures and the account for App Review stand in App Store Connect with version 1.0. Submitting is a step of its own (`asc-release.sh`), on the word of the owner.
+
+| | |
+|---|---|
+| `store/texts.mjs` | name, subtitle, promotional text, keywords, description, the headings of the pictures, the categories and the notes for App Review – German (primary) and English (UK). `node store/texts.mjs` checks Apple's limits and prints them. A change is made here first |
+| `store/render.mjs` | puts the headings above the raw pictures (Playwright's headless shell) |
+| `store/shots/<language>/` | the pictures as they are uploaded: `iphone63-*` (1206 × 2622) and `ipad13-*` (2752 × 2064); Apple fits them to the other devices |
+| `ios/scripts/store-shots.sh` | takes the raw pictures: `UITests/StoreScreenshotTests` against the demo server, on the Mac |
+| `Development/Tools/DemoServers` | the demo server `demo-matdo.schmoldt.it` (invented data), its account for the reviewers, `shoot.sh` (pictures) and `asc-draft.sh` (enters the draft) |
+
+New pictures: in `DemoServers` `bash reset.sh matdo <de|en>`, `bash shoot.sh matdo <de|en>`, here `node store/render.mjs`, then `bash asc-draft.sh matdo pictures`.
+
+- Privacy policy and support: pages of the maker, each language its own (`urls` in `store/texts.mjs`): `https://matthix.de/datenschutz#matdo` and `https://matthix.de/app-support#matdo`, in English
+  `https://matthix.de/app-privacy#matdo` and `https://matthix.de/app-support-en#matdo` (source: `matcms-websites/matthix`).
+- App Privacy: e-mail address, user ID, photos or videos and other user content – linked to the person, for the function of the app, no tracking. That is **MatCloud**: its server is the maker's
+  own, so what a person syncs with it is collected. `ios/Resources/PrivacyInfo.xcprivacy` and the pages say the same; a change goes into all three.
+- The version of the build (`MARKETING_VERSION`) is the one in App Store Connect: 1.0 since 28.12.2026. Apple wants both to be the same.
+- The trader status of the EU (DSA) holds for the whole account, not for this app.
