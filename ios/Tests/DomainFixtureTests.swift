@@ -59,7 +59,7 @@ final class DomainFixtureTests: XCTestCase {
             let start = try XCTUnwrap((item["start"] as? String).flatMap { LocalDate(iso: $0) })
             XCTAssertEqual(Recurrence.firstOnOrAfter(rule, start).iso, item["expect"] as? String, "firstOnOrAfter \(rule) \(start.iso)")
         }
-        // the words follow the language the tests run in (that of the simulator), as MatDo's texts
+        // the words follow the language the tests run in (that of the simulator), as MatDo's texts; the region is fixed, "en" alone is the USA (Jan 31, 2027)
         let german = Bundle.main.preferredLocalizations.first == "de"
         for item in try XCTUnwrap(file["rules"] as? [[String: Any]]) {
             let rule = try XCTUnwrap(item["rule"] as? String)
@@ -67,7 +67,7 @@ final class DomainFixtureTests: XCTestCase {
             XCTAssertEqual(Recurrence.isValid(rule), valid, "valid \(rule)")
             XCTAssertEqual(Recurrence.parse(rule).map { "\($0)" }, item["text"] as? String, "text \(rule)")
             if valid, let words = item[german ? "de" : "en"] as? String {
-                XCTAssertEqual(RecurrenceText.describe(rule, locale: Locale(identifier: german ? "de" : "en")), words, "describe \(rule)")
+                XCTAssertEqual(RecurrenceText.describe(rule, locale: Locale(identifier: german ? "de_DE" : "en_GB")), words, "describe \(rule)")
             }
         }
         for item in try XCTUnwrap(file["monthParts"] as? [[String: Any]]) {
