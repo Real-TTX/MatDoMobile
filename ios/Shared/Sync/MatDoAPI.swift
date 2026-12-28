@@ -1,9 +1,9 @@
 import Foundation
 import MatKit
 
-/// MatDo's API for apps, `/api/apps/v1` (ThixDo `docs/MATDO-API.md`): the sign-in of the device in the browser (`device/start` + `device/poll`,
+/// MatDo's API for apps, `/api/apps/v1` (MatDoDesktop `docs/MATDO-API.md`): the sign-in of the device in the browser (`device/start` + `device/poll`,
 /// MatKit's `DeviceSignIn`, client `matdo-ios`), `me`, the change feed, the calls of the tasks, projects, sections, labels and comments, `parse` for the
-/// live marks, the members of a team project and `events` (Server-Sent Events). Bodies are ThixDo's format; ids are MatDo's numbers as text.
+/// live marks, the members of a team project and `events` (Server-Sent Events). Bodies are MatDo Desktop's format; ids are MatDo's numbers as text.
 /// **MatDo's module on MatCloud** (MatDesign `docs/PRODUCT-MODULES.md` section 4): the same calls at `<cloud>/api/v1/do` (`cloud(server:token:…)`) with
 /// the device token of MatCloud's app `do` and `X-MatCloud-Protocol: 1` on every request – the sign-in stays MatCloud's (no `device/start` there).
 struct MatDoAPI: Sendable {
@@ -75,6 +75,20 @@ struct MatDoAPI: Sendable {
         }
     }
 
+    /// Whose token it is, asked for right after the sign-in: only the id tells two accounts of one name apart, and the token of one must never go to the list of the
+    /// other. Asked again a few times when the network or the server fails for a moment; without an answer the sign-in has failed.
+    func account(pause: Double = 1) async throws -> MatDoMe {
+        for _ in 0 ..< 2 {
+            do {
+                return try await me()
+            } catch where (error as? MatAPIError)?.isPassing ?? (MatProblem(error) == .unreachable) {
+                try await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+            }
+        }
+
+        return try await me()
+    }
+
     /// The changes after a cursor (none: everything).
     func changes(since cursor: String?) async throws -> MatDoChanges {
         let query = cursor.map { [URLQueryItem(name: "since", value: $0)] } ?? []
@@ -108,6 +122,24 @@ struct MatDoAPI: Sendable {
 
         let value = try await call("GET", "tasks/completed", query: query)
         return (value?.array ?? value?["tasks"]?.array ?? []).compactMap { DoTask(json: $0) }
+    }
+
+    /// Attaches a file: its bytes are the body, its name stands in the query. Answers the task with its attachments.
+    func attach(_ bytes: Data, named name: String, to task: String) async throws -> DoTask {
+        var request = self.request("tasks/\(task)/attachments", method: "POST", query: [URLQueryItem(name: "name", value: name)])
+        request.httpBody = bytes
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (data, _) = try await client.send(request)
+        guard let saved = DoTask(json: try JSONValue.parse(data)) else {
+            throw MatAPIError(status: 0, message: "Empty answer.")
+        }
+
+        return saved
+    }
+
+    /// The bytes of an attachment.
+    func attachment(_ id: String) async throws -> Data {
+        try await client.send(request("attachments/\(id)")).0
     }
 
     /// `events`: calls `changed` for each `event: changed` until the stream ends or the task is cancelled.
@@ -194,6 +226,7 @@ struct ParsePreview: Equatable, Sendable {
     var content = ""
     var dueDate: LocalDate?
     var dueTime: LocalTime?
+    var durationMinutes: Int?
     var recurrence: String?
     var recurrenceText: String?
     var priority: Int?
@@ -208,6 +241,7 @@ struct ParsePreview: Equatable, Sendable {
         content = json["content"]?.string ?? ""
         dueDate = json["dueDate"]?.string.flatMap(LocalDate.init(iso:))
         dueTime = json["dueTime"]?.string.flatMap { LocalTime(text: $0) }
+        durationMinutes = json["durationMinutes"]?.int.map(Int.init)
         recurrence = json["recurrence"]?.string
         recurrenceText = json["recurrenceText"]?.string
         priority = json["priority"]?.int.map(Int.init)
@@ -230,6 +264,7 @@ struct ParsePreview: Equatable, Sendable {
         content = result.title
         dueDate = result.dueDate
         dueTime = result.dueTime
+        durationMinutes = result.durationMinutes
         recurrence = result.recurrence
         recurrenceText = result.recurrenceText
         priority = result.priority

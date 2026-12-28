@@ -2,8 +2,8 @@ import MatKit
 import XCTest
 @testable import MatDo
 
-/// A ThixCloud list whose cloud gets MatDo's module (MatDesign docs/PRODUCT-MODULES.md sections 4 and 5): `FakeCloud` with `FakeMatDo` as its module at
-/// `/api/v1/do` – the switch on 200 (none on 404), the move with the old ids, the replay of what was not pushed, a 401.
+/// A MatCloud list whose cloud gets MatDo's module (MatDesign docs/PRODUCT-MODULES.md sections 4 and 5): `FakeCloud` with `FakeMatDo` as its module at
+/// `/api/v1/do` – the switch on 200 (none on 401 or 404 before the module), the move with the old ids, the replay of what was not pushed, a 401.
 @MainActor
 final class ModuleStoreTests: XCTestCase {
     var cloud: FakeCloud!
@@ -46,7 +46,15 @@ final class ModuleStoreTests: XCTestCase {
         return try XCTUnwrap(found.first, file: file, line: line)
     }
 
-    func testA404KeepsTheGeneralSyncAndAsksAgainOnlyAfterTheInterval() async throws {
+    func testA404OfAnOlderCloudKeepsTheGeneralSync() async throws {
+        cloud.moduleUnknown = 404
+        let store = store()
+        await store.sync()
+        XCTAssertEqual(store.state, .ok)
+        XCTAssertFalse(store.cloudModule)
+    }
+
+    func testA401KeepsTheGeneralSyncAndAsksAgainOnlyAfterTheInterval() async throws {
         let store = store()
         await store.sync()
         XCTAssertEqual(store.state, .ok)
@@ -58,7 +66,7 @@ final class ModuleStoreTests: XCTestCase {
         let id = try XCTUnwrap(store.quickAdd("Milch kaufen"))
         await store.sync()
         XCTAssertEqual(cloud.record("tasks", id)?["content"], "Milch kaufen")
-        XCTAssertEqual(cloud.calledModule, ["GET do/me"], "once per start while it answers 404")
+        XCTAssertEqual(cloud.calledModule, ["GET do/me"], "once per start while it has no module")
 
         store.moduleInterval = 0
         await store.sync()
@@ -211,6 +219,98 @@ final class ModuleStoreTests: XCTestCase {
         XCTAssertEqual(matdo.sent.first { $0.call == "POST tasks" }?.body["clientId"]?.string, a)
         XCTAssertEqual(store.currentID(a), moved.id)
         XCTAssertEqual(store.data.tasks.values.filter { $0.content == "Fenster putzen" }.count, 1)
+    }
+
+    func testWhatSomebodyChangedInMatDoLaterStaysWhenThisIPhoneComesBackWithAnOldState() async throws {
+        let store = store()
+        await store.sync()
+        let title = try XCTUnwrap(store.quickAdd("Angebot"))
+        let kept = try XCTUnwrap(store.quickAdd("Rechnung"))
+        let gone = try XCTUnwrap(store.quickAdd("Notiz"))
+        let done = try XCTUnwrap(store.quickAdd("Blumen heute"))
+        let full = store.addProject(name: "Umzug", color: "#299438")
+        await store.sync()
+
+        // offline: a new title and a priority, three deletes, a check-off
+        cloud.offline = true
+        store.update(title, ["content": "Angebot (alt)", "priority": 1])
+        store.delete(kept)
+        store.delete(gone)
+        store.complete(done)
+        store.deleteProject(full)
+        await store.sync()
+
+        // the cloud moves the account, and somebody goes on working in MatDo
+        let legacy = matdo.adopt(cloud)
+        cloud.legacyIDs = legacy
+        cloud.module = matdo
+        func id(_ old: String) -> String { legacy.first { $0["old"]?.string == old }?["id"]?.text ?? "" }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        matdo.rename(id(title), "Angebot Becker")
+        matdo.rename(id(kept), "Rechnung Becker")
+        matdo.complete(id(done))
+        matdo.addTask("Kartons", project: id(full))
+
+        cloud.offline = false
+        store.moduleInterval = 0
+        await store.sync()
+        XCTAssertTrue(store.cloudModule)
+        XCTAssertEqual(store.state, .ok)
+        XCTAssertEqual(store.pending, 0)
+        XCTAssertEqual(matdo.task(id(title))?.content, "Angebot Becker", "the later title stays")
+        XCTAssertEqual(matdo.task(id(title))?.priority, 1, "what only this iPhone changed arrives")
+        XCTAssertEqual(store.task(title)?.content, "Angebot Becker")
+        XCTAssertEqual(store.task(title)?.priority, 1)
+        XCTAssertEqual(store.data.tasks[id(kept)]?.content, "Rechnung Becker")
+        XCTAssertNotNil(matdo.task(id(kept)))
+        XCTAssertNil(matdo.task(id(gone)))
+        XCTAssertEqual(matdo.task(id(done))?.completions.count, 1)
+        XCTAssertEqual(matdo.count("/complete"), 0)
+        XCTAssertEqual(matdo.projects(called: "Umzug").count, 1, "a task was put into it after it was deleted here")
+        XCTAssertEqual(matdo.tasks(called: "Kartons").count, 1)
+    }
+
+    func testWhatAnotherDevicePushedBeforeTheSwitchIsReadFirst() async throws {
+        let store = store()
+        await store.sync()
+        let a = try XCTUnwrap(store.quickAdd("Angebot"))
+        await store.sync()
+        cloud.offline = true
+        store.update(a, ["priority": 1])
+        await store.sync()
+
+        cloud.offline = false
+        var theirs = try XCTUnwrap(cloud.record("tasks", a)?.object)
+        theirs["content"] = "Angebot Becker"
+        theirs["updatedAt"] = .string(ISODate.format(Date()))
+        cloud.put("tasks", a, .object(theirs))
+        switchOn()
+        store.moduleInterval = 0
+        await store.sync()
+        XCTAssertTrue(store.cloudModule)
+        let moved = try one("Angebot Becker")
+        XCTAssertEqual(moved.priority, 1)
+        XCTAssertEqual(matdo.sent.first { $0.call == "PATCH tasks/\(moved.id)" }?.body.object?.keys.sorted(), ["priority"])
+    }
+
+    func testFilesOfThisIPhoneGoToMatDoWithTheMove() async throws {
+        let store = store(keep: true)
+        await store.sync()
+        let a = try XCTUnwrap(store.quickAdd("Steuer"))
+        await store.sync()
+        // attached before the list was synced
+        let files = AttachmentFiles(list: "module-list", lists: folder)
+        try files.attach(StagedFile.write(Data("Beleg".utf8), named: "Beleg.pdf"), named: "Beleg.pdf", to: a, at: Date())
+        XCTAssertEqual(store.attachments(of: a).map(\.name), ["Beleg.pdf"])
+
+        switchOn()
+        store.moduleInterval = 0
+        await store.sync()
+        await store.finish()
+        let moved = try one("Steuer")
+        XCTAssertEqual(moved.attachments.map(\.name), ["Beleg.pdf"])
+        XCTAssertEqual(store.attachments(of: a).map(\.name), ["Beleg.pdf"])
+        XCTAssertEqual(store.pending, 0)
     }
 
     func testA401SignsTheMovedListOut() async throws {

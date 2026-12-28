@@ -102,6 +102,28 @@ final class ParityMatDoTests: XCTestCase {
         XCTAssertEqual(store.index.open.filter { others.matches($0, store: store, today: today) }.map(\.id), [bens])
     }
 
+    /// Heute, Demnächst, the numbers, the reminders: what is given to nobody or to oneself, as in MatDo's web and its notifications.
+    func testATaskOfSomebodyElseIsNotOnThePersonsDay() async throws {
+        let monday = LocalDate(2026, 10, 19)!
+        let six = LocalTime(18, 0)
+        matdo.makeTeamProject("2")
+        let bens = matdo.addTask("Bad putzen", project: "2", due: monday, time: six, assignee: "5")
+        let mine = matdo.addTask("Müll rausbringen", project: "2", due: monday, time: six, assignee: "1")
+        let nobodys = matdo.addTask("Fenster putzen", project: "2", due: monday.adding(days: -1), time: six)
+        let old = matdo.addProject("Umzug", archived: true)
+        let archived = matdo.addTask("Kartons zurückbringen", project: old, due: monday, time: six)
+        let store = store()
+        await store.sync()
+
+        XCTAssertEqual(Set(store.due(by: monday).map(\.id)), [mine, nobodys, archived])
+        XCTAssertEqual(Set(store.reminders.tasks.map(\.id)), [mine, nobodys], "MatDo reminds of nothing in an archived project")
+        XCTAssertEqual(store.reminders.projects["1"], String(localized: "Inbox"))
+        XCTAssertEqual(Set(store.index.byProject["2"]?.map(\.id) ?? []), [bens, mine, nobodys], "the project shows everybody's")
+        // given to somebody else, it leaves the day
+        store.update(mine, ["assigneeId": "5", "assigneeName": "Ben"])
+        XCTAssertEqual(Set(store.due(by: monday).map(\.id)), [nobodys, archived])
+    }
+
     func testTheTeamsTheirMembersAndThePlanAreRead() async throws {
         let store = store()
         await store.sync()
@@ -118,7 +140,7 @@ final class ParityMatDoTests: XCTestCase {
         XCTAssertEqual(plan.entries(of: members[1]).first?.isNext, true)
         XCTAssertEqual(plan.entries(of: members[0]).first?.doneBy, "Admin")
         XCTAssertTrue(plan.unassigned.isEmpty)
-        XCTAssertEqual(PutzplanView.monday(of: LocalDate(2026, 10, 25)!), LocalDate(2026, 10, 19))
+        XCTAssertEqual(LocalDate(2026, 10, 25)!.monday, LocalDate(2026, 10, 19))
     }
 
     func testLabelsAreChanged() async throws {
@@ -131,7 +153,7 @@ final class ParityMatDoTests: XCTestCase {
     }
 }
 
-/// The keywords of a list on this iPhone are its settings (with the sync: the account's, as ThixDo reads them); the quick add reads them at once.
+/// The keywords of a list on this iPhone are its settings (with the sync: the account's, as MatDo Desktop reads them); the quick add reads them at once.
 @MainActor
 final class ParityLocalTests: XCTestCase {
     func testTheKeywordsOfAListOnThisIPhoneAreKeptAndRead() async throws {
@@ -151,6 +173,25 @@ final class ParityLocalTests: XCTestCase {
 
         let again = ListStore(connection: connection, session: FakeServerProtocol.session(), folder: folder, token: { nil })
         XCTAssertEqual(again.data.settings?.keywords[.project], ["Kunde"])
+    }
+
+    /// The examples of the page of the keywords are read by the words a new list has – in the language they are shown in, and in English as the keys say them.
+    func testTheExamplesOfTheKeywordsAreRead() {
+        let connection = Connection(id: "parity-words", kind: .local, name: "Mein iPhone", server: "", accountName: nil)
+        let store = ListStore(connection: connection, session: FakeServerProtocol.session(), folder: nil, token: { nil })
+        // with the keyword only a project that exists is taken
+        let garden = store.addProject(name: "GARDEN", color: "#246fe0")
+        store.addProject(name: "EIMER", color: "#246fe0")
+        store.addSection(garden, name: "planning")
+        XCTAssertEqual(store.localParse("Project GARDEN mow").project, "GARDEN")
+        XCTAssertEqual(store.localParse("Projekt EIMER leeren").project, "EIMER")
+        XCTAssertEqual(store.localParse("Milk Label shopping").labels, ["shopping"])
+        XCTAssertEqual(store.localParse("Milk Priority 1").priority, 1)
+        XCTAssertEqual(store.localParse("Milk Priority high").priority, 1)
+        XCTAssertEqual(store.localParse("Sketch #GARDEN Abschnitt planning").section, "planning")
+        XCTAssertNotNil(store.localParse("Taxes Deadline Friday").deadline)
+        XCTAssertEqual(store.localParse("Milk Beschreibung the big one").description, "the big one")
+        XCTAssertNotNil(store.localParse("Rent every 1st").recurrence, "the example of the shortcut")
     }
 
     func testReorderChangesTheRecordsOfALocalList() async throws {

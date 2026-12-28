@@ -61,7 +61,7 @@ final class ShortcutTests: XCTestCase {
         let section = try XCTUnwrap(store.data.projects[work]?.sections.first)
         let phone = store.addLabel(name: "telefon", color: "#808080")
 
-        var intent = AddTaskIntent()
+        let intent = AddTaskIntent()
         intent.text = "Angebot schreiben morgen p3"
         intent.project = ProjectEntity(store.data.projects[work]!, in: store)
         intent.section = SectionEntity(id: EntityID.make(store.connection.id, work, section.id), name: section.name, projectName: "Arbeit")
@@ -98,7 +98,7 @@ final class ShortcutTests: XCTestCase {
     func testTheTextAloneAndARepetitionInWords() async throws {
         let store = local()
         use(store)
-        var plain = AddTaskIntent(text: "Milch kaufen heute um 18 Uhr")
+        let plain = AddTaskIntent(text: "Milch kaufen heute um 18 Uhr")
         let milk = try await plain.run()
         let task = try XCTUnwrap(store.data.tasks[milk.taskID])
         XCTAssertEqual(task.projectId, store.data.inbox?.id, "no project chosen: the inbox")
@@ -106,7 +106,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(task.dueTime, LocalTime(18, 0))
         XCTAssertEqual(milk.project, String(localized: "Inbox"))
 
-        var repeating = AddTaskIntent(text: "Müll rausbringen")
+        let repeating = AddTaskIntent(text: "Müll rausbringen")
         repeating.repetition = "jeden Donnerstag"
         let bin = try await repeating.run()
         let binTask = try XCTUnwrap(store.data.tasks[bin.taskID])
@@ -114,7 +114,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(binTask.dueDate, LocalDate(2026, 10, 22), "the first Thursday")
         XCTAssertNotNil(bin.repetition)
 
-        var unreadable = AddTaskIntent(text: "Blumen gießen")
+        let unreadable = AddTaskIntent(text: "Blumen gießen")
         unreadable.repetition = "ab und zu"
         do {
             _ = try await unreadable.run()
@@ -133,7 +133,7 @@ final class ShortcutTests: XCTestCase {
         let garden = other.addProject(name: "Garten", color: "#299438")
         let gardenEntity = ProjectEntity(other.data.projects[garden]!, in: other)
 
-        var intent = AddTaskIntent(text: "Rasen mähen")
+        let intent = AddTaskIntent(text: "Rasen mähen")
         intent.project = gardenEntity
         let made = try await intent.run()
         XCTAssertEqual(made.listID, other.connection.id, "no list chosen: the project's")
@@ -147,7 +147,7 @@ final class ShortcutTests: XCTestCase {
             XCTAssertEqual(name, "Familie")
         }
 
-        var assign = AddTaskIntent(text: "Bad putzen")
+        let assign = AddTaskIntent(text: "Bad putzen")
         assign.assignee = MemberEntity(id: EntityID.make(home.connection.id, "inbox", "5"), name: "Ben")
         do {
             _ = try await assign.run()
@@ -174,17 +174,17 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(try ids(GetTasksIntent(scope: .today)), [c, a], "overdue first")
         XCTAssertEqual(try ids(GetTasksIntent(scope: .upcoming)), [a, b])
         XCTAssertEqual(Set(try ids(GetTasksIntent(scope: .inbox))), [a, b, c, e])
-        var overdue = GetTasksIntent(scope: .all)
+        let overdue = GetTasksIntent(scope: .all)
         overdue.overdueOnly = true
         XCTAssertEqual(try ids(overdue), [c])
-        var urgent = GetTasksIntent(scope: .all)
+        let urgent = GetTasksIntent(scope: .all)
         urgent.priority = .p1
         XCTAssertEqual(try ids(urgent), [a])
 
-        var project = GetTasksIntent(scope: .project)
+        let project = GetTasksIntent(scope: .project)
         project.project = ProjectEntity(store.data.projects[work]!, in: store)
         XCTAssertEqual(try ids(project), [d])
-        var label = GetTasksIntent(scope: .label)
+        let label = GetTasksIntent(scope: .label)
         let phone = try XCTUnwrap(store.data.label(named: "telefon"))
         label.label = LabelEntity(id: EntityID.make(store.connection.id, phone.id), name: phone.name, listName: "Mein iPhone")
         XCTAssertEqual(try ids(label), [b])
@@ -240,7 +240,7 @@ final class ShortcutTests: XCTestCase {
         let work = try XCTUnwrap(store.data.projects["2"])
         let phone = LabelEntity(id: EntityID.make(store.connection.id, "30"), name: "telefon", listName: "Firma")
 
-        var intent = AddTaskIntent(text: "Angebot schreiben #Arbeit")
+        let intent = AddTaskIntent(text: "Angebot schreiben #Arbeit")
         intent.labels = [phone, LabelEntity(id: EntityID.make(store.connection.id, "+kunde"), name: "kunde", listName: "Firma")]
         intent.priority = .p2
         intent.due = moment(LocalDate(2026, 10, 22)!)
@@ -257,14 +257,14 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(store.pending, 0)
 
         // the project chosen wins over #Arbeit
-        var inbox = AddTaskIntent(text: "Bericht lesen #Arbeit")
+        let inbox = AddTaskIntent(text: "Bericht lesen #Arbeit")
         inbox.project = ProjectEntity(store.data.projects["1"]!, in: store)
         inbox.section = nil
         let report = try await inbox.run()
         XCTAssertEqual(matdo.task(report.taskID)?.projectId, "1")
 
         // a section of the project
-        var planned = AddTaskIntent(text: "Termine sammeln")
+        let planned = AddTaskIntent(text: "Termine sammeln")
         planned.section = SectionEntity(id: EntityID.make(store.connection.id, "2", "20"), name: "Planung", projectName: work.name)
         let dates = try await planned.run()
         XCTAssertEqual(matdo.task(dates.taskID)?.projectId, "2")
@@ -275,7 +275,7 @@ final class ShortcutTests: XCTestCase {
         await store.sync()
         let members = await MemberQuery.members(list: store.connection.id, project: "2")
         XCTAssertEqual(members.map(\.name), ["Admin", "Ben"])
-        var assigned = AddTaskIntent(text: "Bad putzen")
+        let assigned = AddTaskIntent(text: "Bad putzen")
         assigned.project = ProjectEntity(store.data.projects["2"]!, in: store)
         assigned.assignee = try XCTUnwrap(members.first { $0.name == "Ben" })
         let bath = try await assigned.run()
@@ -288,6 +288,28 @@ final class ShortcutTests: XCTestCase {
         _ = try await RescheduleTaskIntent(task: report, target: .tomorrow).run()
         XCTAssertEqual(matdo.task(report.taskID)?.dueDate, LocalDate(2026, 10, 20))
         XCTAssertEqual(try GetTasksIntent(scope: .upcoming).run().map(\.taskID), [report.taskID])
+    }
+
+    /// "What is due today" is what the page Heute shows: nothing that a team gave somebody else. A project has everybody's.
+    func testTodayAndUpcomingAreThePersonsOwn() async throws {
+        matdo.makeTeamProject("2")
+        matdo.addTask("Bad putzen", project: "2", due: today, assignee: "5")
+        matdo.addTask("Müll rausbringen", project: "2", due: today, assignee: "1")
+        matdo.addTask("Fenster putzen", project: "2", due: today.adding(days: 1))
+        matdo.addTask("Keller aufräumen", project: "2", due: today.adding(days: -1))
+        let store = await server()
+        use(store)
+        XCTAssertEqual(Set(try GetTasksIntent(scope: .today).run().map(\.title)), ["Müll rausbringen", "Keller aufräumen"])
+        XCTAssertEqual(Set(try GetTasksIntent(scope: .upcoming).run().map(\.title)), ["Müll rausbringen", "Fenster putzen"])
+        let project = GetTasksIntent(scope: .project)
+        project.project = ProjectEntity(store.data.projects["2"]!, in: store)
+        XCTAssertEqual(try project.run().count, 4)
+    }
+
+    /// Shortcuts has only moments: midnight is a day without a time.
+    func testTheTimeOfAMomentOfShortcuts() {
+        XCTAssertNil(AddTaskIntent.time(of: moment(today)))
+        XCTAssertEqual(AddTaskIntent.time(of: moment(today, 17, 30)), LocalTime(17, 30))
     }
 
     func testOfflineTheTaskWaitsAndItsEntityFindsMatDosNumberLater() async throws {
@@ -350,6 +372,6 @@ final class ShortcutTests: XCTestCase {
     }
 }
 
-extension SectionEntity: Equatable {
+extension SectionEntity: @retroactive Equatable {
     public static func == (a: SectionEntity, b: SectionEntity) -> Bool { a.id == b.id }
 }

@@ -2,7 +2,7 @@ import MatKit
 import XCTest
 @testable import MatDo
 
-/// Drag and drop of tasks (`App/Views/TaskDrag.swift`, ThixDo's rules): what a group of a list does with a task dropped on it (`ListDrop.plan`: within its
+/// Drag and drop of tasks (`App/Views/TaskDrag.swift`, MatDo Desktop's rules): what a group of a list does with a task dropped on it (`ListDrop.plan`: within its
 /// group the order, another section, another day – a drop that changes nothing is refused, so its target is not lit) and what the sidebar takes
 /// (`SidebarDrop.accepts`: not its own project, not Heute for a task due today, not a label it has).
 @MainActor

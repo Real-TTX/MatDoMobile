@@ -10,10 +10,10 @@ final class ParityScreenshotTests: XCTestCase {
     /// Words of the app's English keys that must not show in German (words German shares – Team, Label, Version – are not in it).
     private static let english: Set<String> = [
         "Move to", "Move To", "Today", "Tomorrow", "Upcoming", "Inbox", "Projects", "Project", "Search", "Settings", "Cancel", "Save", "Done", "Delete",
-        "Edit", "Priority", "Completed", "Schedule", "Members", "Member", "Owner", "Add", "Remove", "Section", "No section", "Favourites", "Archive",
+        "Edit", "Priority", "Completed", "Schedule", "Members", "Member", "Owner", "Add", "Remove", "Section", "No section", "Favorites", "Archive",
         "Keywords", "Notifications", "Reminders", "Assigned to", "Assigned to me", "Takes turns", "Cleaning plan", "Description", "Comments", "History",
         "Sub-tasks", "Filters", "Sort", "Reorder tasks", "Edit project", "Team and members", "Add section", "Delete project", "Complete", "Reopen",
-        "Overdue", "Date", "Deadline", "Nobody", "This week", "Leave the team", "Delete team", "Add member", "New team project", "Lists", "This device",
+        "Overdue", "Date", "Deadline", "Nobody", "This week", "Leave the team", "Delete team", "Add member", "New team project", "Connections", "This device",
         "Language", "My projects", "Collaboration", "Filters", "Anyone",
     ]
 
@@ -32,7 +32,7 @@ final class ParityScreenshotTests: XCTestCase {
         app.launchEnvironment["MATDO_NO_ASK"] = "1"
         app.launchEnvironment["MATDO_SHOW"] = "test-matdo"
         app.launchEnvironment["MATDO_APPEARANCE"] = appearance
-        app.launch()
+        app.launch(for: self)
         return app
     }
 
@@ -236,6 +236,7 @@ final class ParityScreenshotTests: XCTestCase {
         add(attachment)
         if let dir = environment["SCREENSHOT_DIR"], !dir.isEmpty {
             try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            LayoutCheck.write(app, name, to: dir)
         }
     }
 }

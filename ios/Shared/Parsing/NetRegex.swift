@@ -8,7 +8,17 @@ struct NetRegex: @unchecked Sendable {
     let regex: NSRegularExpression
     private let aliases: [String: [String]]
 
+    /// A pattern of the parser itself.
     init(_ pattern: String, ignoreCase: Bool = true, dotAll: Bool = false) {
+        do {
+            try self.init(checked: pattern, ignoreCase: ignoreCase, dotAll: dotAll)
+        } catch {
+            fatalError("pattern of the parser does not compile: \(pattern) – \(error)")
+        }
+    }
+
+    /// A pattern with words of a person in it (their keywords): it may be anything, and one that does not compile is no reason to stop.
+    init(checked pattern: String, ignoreCase: Bool = true, dotAll: Bool = false) throws {
         var aliases: [String: [String]] = [:]
         var rewritten = ""
         var rest = Substring(pattern)
@@ -41,12 +51,7 @@ struct NetRegex: @unchecked Sendable {
             options.insert(.dotMatchesLineSeparators)
         }
 
-        do {
-            regex = try NSRegularExpression(pattern: rewritten, options: options)
-        } catch {
-            fatalError("pattern of the parser does not compile: \(rewritten) – \(error)")
-        }
-
+        regex = try NSRegularExpression(pattern: rewritten, options: options)
         self.aliases = aliases
     }
 
@@ -83,16 +88,19 @@ struct NetRegex: @unchecked Sendable {
         return regex.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length), withTemplate: template)
     }
 
-    /// Escapes a word for a pattern as .NET's `Regex.Escape` does, a space becoming `\s+` (MatDo's keywords "Projekt Nummer").
+    /// Escapes a word for a pattern as .NET's `Regex.Escape` does, a space becoming `\s+` (MatDo's keywords "Projekt Nummer"). Scalar by scalar, as the pattern
+    /// is read: a key emoji is one character for Swift and begins with a bare "*" for the pattern.
     static func escape(_ word: String) -> String {
         var out = ""
-        for ch in word {
-            if ch.isWhitespace {
+        for scalar in word.unicodeScalars {
+            if scalar.properties.isWhitespace {
                 out += "\\s+"
-            } else if "\\*+?|{}[]()^$.#".contains(ch) {
-                out += "\\" + String(ch)
             } else {
-                out.append(ch)
+                if "\\*+?|{}[]()^$.#".unicodeScalars.contains(scalar) {
+                    out += "\\"
+                }
+
+                out.unicodeScalars.append(scalar)
             }
         }
 

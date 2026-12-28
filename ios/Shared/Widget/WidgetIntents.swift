@@ -121,7 +121,9 @@ struct TaskListConfiguration: WidgetConfigurationIntent {
     }
 }
 
-/// The check in a widget: the task is checked off by the app (its rules: a repeating task moves on); the widget leaves it out at once.
+/// The check in a widget: the task is checked off by the app (its rules: a repeating task moves on); the widget leaves it out at once. It is written down first,
+/// whoever runs the intent. That is the app, started in the background for it (`ForegroundContinuableIntent`, below): it makes the check-off, plans the reminders and
+/// tells the server. Should iOS run it in the extension, which can do nothing of that, the app finds what was written down when it runs next.
 struct CompleteTaskIntent: AppIntent {
     static var title: LocalizedStringResource = "Complete task"
     static var isDiscoverable = false
@@ -148,11 +150,16 @@ struct CompleteTaskIntent: AppIntent {
         #if MATDO_WIDGETS
         WidgetFeed.notifyApp()
         #else
-        await MainActor.run { AppModel.shared.applyWidgetActions() }
+        await AppModel.shared.checkedOffInWidget()
         #endif
         return .result()
     }
 }
+
+/// Without it iOS runs the button of a widget in the extension, and an app that is closed hears of the check-off when it is opened the next time: until then the task
+/// reminds although it is done, and the next one of a repeating task does not. In both targets, as Apple describes it: iOS reads it from what the intent says of itself.
+@available(iOSApplicationExtension, unavailable)
+extension CompleteTaskIntent: ForegroundContinuableIntent {}
 
 /// Opens the quick add (the control, the widget "Add task", Siri).
 struct OpenQuickAddIntent: AppIntent {

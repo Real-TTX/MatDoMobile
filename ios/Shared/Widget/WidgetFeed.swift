@@ -19,6 +19,11 @@ struct WidgetSnapshot: Codable, Sendable {
 
         return lists.first { $0.id == current } ?? lists.first
     }
+
+    /// The widgets look the same with it: only the moment it was written differs.
+    func shows(sameAs other: WidgetSnapshot) -> Bool {
+        version == other.version && current == other.current && lists == other.lists
+    }
 }
 
 /// One list as the widgets need it: its open tasks (the nearest first, at most `WidgetFeed.taskLimit`), projects and labels.
@@ -50,6 +55,15 @@ struct WidgetTask: Codable, Sendable, Hashable, Identifiable {
     var labels: [String] = []
     var recurring = false
     var order: Double = 0
+    /// Somebody else's in a team (`ListStore.isMine`): Today, Upcoming and the numbers leave it out. Nil: the person's own.
+    var theirs: Bool?
+}
+
+/// A task on the day a widget showed it. A repeating task has the same id on its next day: checked off for one day, it is shown again for the next.
+struct WidgetOccurrence: Hashable, Sendable {
+    let list: String
+    let task: String
+    let due: LocalDate?
 }
 
 /// What a widget shows of a list.
@@ -63,21 +77,22 @@ struct WidgetSelection: Sendable {
     var overdue: Int
     var today: Int
 
-    static func make(_ list: WidgetList?, view: WidgetView, filter: String?, today: LocalDate, hidden: Set<String> = []) -> WidgetSelection {
+    static func make(_ list: WidgetList?, view: WidgetView, filter: String?, today: LocalDate, hidden: Set<WidgetOccurrence> = []) -> WidgetSelection {
         guard let list else {
             return WidgetSelection(tasks: [], overdue: 0, today: 0)
         }
 
-        let open = list.tasks.filter { !hidden.contains($0.id) }
-        let overdue = open.filter { ($0.due ?? .farFuture) < today }.count
-        let dueToday = open.filter { $0.due == today }.count
+        let open = list.tasks.filter { !hidden.contains(WidgetOccurrence(list: list.id, task: $0.id, due: $0.due)) }
+        let mine = open.filter { $0.theirs != true }
+        let overdue = mine.filter { ($0.due ?? .farFuture) < today }.count
+        let dueToday = mine.filter { $0.due == today }.count
         var tasks: [WidgetTask]
         switch view {
         case .today:
-            tasks = open.filter { ($0.due ?? .farFuture) <= today }
+            tasks = mine.filter { ($0.due ?? .farFuture) <= today }
         case .upcoming:
             let end = today.adding(days: 6)
-            tasks = open.filter { $0.due.map { $0 >= today && $0 <= end } ?? false }
+            tasks = mine.filter { $0.due.map { $0 >= today && $0 <= end } ?? false }
         case .inbox:
             tasks = open.filter { $0.project == list.inbox && $0.parent == nil }
         case .project:
@@ -107,7 +122,8 @@ extension LocalDate {
     static let farFuture = LocalDate(9999, 12, 31)!
 }
 
-/// A check-off in a widget, waiting for the app: the task and the date it had (a check-off of a day that the app already moved on is not made twice).
+/// A check-off in a widget, waiting for the app: the task and the date it had (a check-off of a day that the app already moved on is not made twice), and when it
+/// was made: it counts from then, however long the app was closed.
 struct WidgetAction: Codable, Sendable, Hashable {
     var id = UUID().uuidString
     var list: String
@@ -148,13 +164,16 @@ enum WidgetFeed {
         return snapshot
     }
 
-    static func write(_ snapshot: WidgetSnapshot) {
-        guard let url = snapshotURL else { return }
+    /// Whether it was written (else the next change writes it).
+    @discardableResult
+    static func write(_ snapshot: WidgetSnapshot) -> Bool {
+        guard let url = snapshotURL else { return false }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(snapshot).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return true
         } catch {
-            // the next change writes it again
+            return false
         }
     }
 
@@ -171,18 +190,13 @@ enum WidgetFeed {
         files().compactMap { url in (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(WidgetAction.self, from: $0) } }
     }
 
-    /// Takes the waiting check-offs (they are deleted: each is made once).
+    /// Takes the waiting check-offs (they are deleted: each is made once; one that cannot be read stays).
     static func take() -> [WidgetAction] {
-        var actions: [WidgetAction] = []
-        for url in files() {
-            if let data = try? Data(contentsOf: url), let action = try? JSONDecoder().decode(WidgetAction.self, from: data) {
-                actions.append(action)
-            }
-
+        files().compactMap { url in
+            guard let action = (try? Data(contentsOf: url)).flatMap({ try? JSONDecoder().decode(WidgetAction.self, from: $0) }) else { return nil }
             try? FileManager.default.removeItem(at: url)
+            return action
         }
-
-        return actions
     }
 
     private static func files() -> [URL] {
@@ -194,9 +208,9 @@ enum WidgetFeed {
         return names.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// The tasks the widgets leave out: checked off there, not yet by the app.
-    static func hiddenTasks() -> Set<String> {
-        Set(pending().map(\.task))
+    /// What the widgets leave out: checked off there, not yet by the app.
+    static func hiddenTasks() -> Set<WidgetOccurrence> {
+        Set(pending().map { WidgetOccurrence(list: $0.list, task: $0.task, due: $0.due) })
     }
 
     /// Tells the app (if it runs) that a check-off waits.

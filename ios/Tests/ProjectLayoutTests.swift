@@ -2,7 +2,7 @@ import MatKit
 import XCTest
 @testable import MatDo
 
-/// The calendar of a project (`ProjectCalendar`, the port of MatDo's – the same expected days as its `ProjectCalendarTests` and ThixDo's): the period of a
+/// The calendar of a project (`ProjectCalendar`, the port of MatDo's – the same expected days as its `ProjectCalendarTests` and MatDo Desktop's): the period of a
 /// month or a week, the paging, the later dates of a repeating task, the order of a day; and the field `view` of a project (`ProjectLayout`).
 final class ProjectCalendarTests: XCTestCase {
     let thursday = LocalDate(2026, 12, 10)!
@@ -115,7 +115,7 @@ final class ProjectLayoutStoreTests: XCTestCase {
         let beet = try XCTUnwrap(store.quickAdd("Hochbeet", defaults: QuickDefaults(projectId: id, sectionId: sections[0].id)))
         let holz = try XCTUnwrap(store.quickAdd("Holz", defaults: QuickDefaults(parentId: beet)))
         let hecke = try XCTUnwrap(store.quickAdd("Hecke", defaults: QuickDefaults(projectId: id, sectionId: sections[1].id)))
-        let board = ProjectBoardView(store: store, projectID: id, options: ViewOptions(sort: .manual), addSection: {}, renameSection: { _ in })
+        let board = ProjectBoardView(store: store, projectID: id, options: ViewOptions(sort: .manual), addSection: {}, renameSection: { _ in }, deleteSection: { _ in })
 
         let target = ProjectBoardView.Column(section: sections[1], tasks: [store.data.tasks[hecke]!])
         XCTAssertTrue(board.drop([beet], into: target, before: store.data.tasks[hecke]))

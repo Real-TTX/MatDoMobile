@@ -121,13 +121,15 @@ struct LocalDate: Hashable, Comparable, Codable, Sendable, CustomStringConvertib
     // MARK: the device's day
 
     /// Today in the zone of the device.
+    /// - Parameter calendar: the device's; whichever it is, the day is the Gregorian one.
     static func today(_ now: Date = Date(), calendar: Calendar = .current) -> LocalDate {
-        let parts = calendar.dateComponents([.year, .month, .day], from: now)
+        let parts = calendar.gregorian.dateComponents([.year, .month, .day], from: now)
         return LocalDate(parts.year ?? 2000, parts.month ?? 1, parts.day ?? 1) ?? LocalDate(unchecked: 2000, 1, 1)
     }
 
     /// The start of the day in the zone of the device (for formatters and pickers).
     func date(calendar: Calendar = .current, time: LocalTime? = nil) -> Date {
+        let calendar = calendar.gregorian
         var parts = DateComponents()
         parts.year = year
         parts.month = month
@@ -153,6 +155,17 @@ struct LocalDate: Hashable, Comparable, Codable, Sendable, CustomStringConvertib
         }
 
         self = date
+    }
+}
+
+extension Calendar {
+    /// The calendar the dates of tasks are in, in this one's time zone. An iPhone can show another (Settings › Language & Region: the Buddhist one, whose year is
+    /// 2569, or the Japanese one), and a date read with it would be 543 years off on every other device.
+    var gregorian: Calendar {
+        guard identifier != .gregorian else { return self }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
     }
 }
 
@@ -189,7 +202,7 @@ struct LocalTime: Hashable, Comparable, Codable, Sendable, CustomStringConvertib
     static func < (a: LocalTime, b: LocalTime) -> Bool { a.minutes < b.minutes }
 
     static func now(_ date: Date = Date(), calendar: Calendar = .current) -> LocalTime {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        let parts = calendar.gregorian.dateComponents([.hour, .minute], from: date)
         return LocalTime(parts.hour ?? 0, parts.minute ?? 0) ?? LocalTime(0, 0)!
     }
 

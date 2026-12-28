@@ -7,6 +7,8 @@ import MatKit
 struct QuickChoices: Equatable {
     /// The date with its time and repetition from the schedule sheet – `DueValue()` = no date.
     var due: DueValue?
+    /// How long it takes was changed there, too; else what the text says of it goes on to count.
+    var minutesChosen = false
     var priority: Int?
     var labelIds: [String] = []
     var projectId: String?
@@ -23,6 +25,10 @@ struct QuickChoices: Equatable {
             kinds.formUnion([.date, .time, .recurrence])
         }
 
+        if minutesChosen {
+            kinds.insert(.duration)
+        }
+
         if priority != nil {
             kinds.insert(.priority)
         }
@@ -34,11 +40,31 @@ struct QuickChoices: Equatable {
         return kinds
     }
 
+    /// The choices without what the list no longer has: deleted on another device while the quick add was open.
+    func known(in data: ListData) -> QuickChoices {
+        var out = self
+        let project = projectId.flatMap { data.projects[$0] }
+        if project == nil {
+            out.projectId = nil
+        }
+
+        if let sectionId, project?.sections.contains(where: { $0.id == sectionId }) != true {
+            out.sectionId = nil
+        }
+
+        out.labelIds = labelIds.filter { data.labels[$0] != nil }
+        return out
+    }
+
     /// The defaults of the page with the project, section and labels chosen (the text still wins over the defaults; `changes` makes the choices win).
     func defaults(_ page: QuickDefaults) -> QuickDefaults {
         var out = page
         if let projectId, projectId != page.projectId {
             out.projectId = projectId
+            out.sectionId = sectionId
+            out.parentId = nil
+        } else if projectId != nil, page.parentId != nil, sectionId != page.sectionId {
+            // another place in the same project: no sub-task any more, that one is where its task is
             out.sectionId = sectionId
             out.parentId = nil
         } else if let sectionId {
@@ -63,7 +89,11 @@ struct QuickChoices: Equatable {
             changes["sectionId"] = .optional(sectionId)
         }
 
-        if let due {
+        if var due {
+            if !minutesChosen, let read = task.durationMinutes {
+                due.minutes = read
+            }
+
             changes.merge(Schedule.changes(task, to: due)) { _, new in new }
         }
 
@@ -86,6 +116,15 @@ struct QuickChoices: Equatable {
         }
 
         return changes
+    }
+
+    /// The same choices with the ids the list has now: a project or a label made a moment ago gets MatDo's number while the sheet is open.
+    func renumbered(_ current: (String) -> String) -> QuickChoices {
+        var out = self
+        out.projectId = projectId.map(current)
+        out.sectionId = sectionId.map(current)
+        out.labelIds = labelIds.map(current)
+        return out
     }
 
     /// After a task was added: the next one starts in the same project and section, everything else as the page gives it.

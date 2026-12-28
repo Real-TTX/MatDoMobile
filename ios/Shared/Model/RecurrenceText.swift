@@ -1,12 +1,5 @@
 import Foundation
 
-/// The language the app speaks (German or English), for the names of days and months.
-enum AppLanguage {
-    static var locale: Locale {
-        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-    }
-}
-
 /// A rule of a repeating task in words, as MatDo says it (`Recurrence.Describe`, its texts `Recurrence.*`).
 enum RecurrenceText {
     static func describe(_ rule: String?, locale: Locale = AppLanguage.locale) -> String {
@@ -46,7 +39,7 @@ enum RecurrenceText {
         }
 
         if let until = r.until {
-            text = String(localized: "\(text) until \(DayText.withYear(until))")
+            text = String(localized: "\(text) until \(DayText.withYear(until, locale: locale))")
         }
 
         return text
@@ -88,7 +81,7 @@ enum RecurrenceText {
 }
 
 /// Dates in words: "Heute", "Morgen", "Mittwoch", "24. Dez." – as MatDo writes them.
-enum DayText {
+extension DayText {
     static func short(_ date: LocalDate, today: LocalDate = .today(), locale: Locale = AppLanguage.locale) -> String {
         let days = date.dayNumber - today.dayNumber
         switch days {
@@ -101,6 +94,48 @@ enum DayText {
         }
     }
 
+    /// "09:00–10:30", "2:00–3:30 PM"; without a length "09:00".
+    static func span(_ start: LocalTime, _ minutes: Int?, locale: Locale = AppLanguage.locale) -> String {
+        guard let minutes, (1..<DayPlan.dayMinutes).contains(minutes) else { return time(start, locale: locale) }
+        var from = time(start, locale: locale)
+        let to = time(DayPlan.time(at: (start.minutes + minutes) % DayPlan.dayMinutes), locale: locale)
+        // the half of the day once, when it is the same
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        for half in [formatter.amSymbol, formatter.pmSymbol].compactMap({ $0 }) where from.hasSuffix(half) && to.hasSuffix(half) {
+            from = from.dropLast(half.count).trimmingCharacters(in: .whitespaces)
+        }
+
+        return from + "–" + to
+    }
+
+    /// An hour of the timeline: "09:00", "9 AM".
+    static func hour(_ time: LocalTime, locale: Locale = AppLanguage.locale) -> String {
+        let text = Self.time(time, locale: locale)
+        // the minutes say nothing where the half of the day stands behind them
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        let half = [formatter.amSymbol, formatter.pmSymbol].compactMap { $0 }.contains { text.hasSuffix($0) }
+        return half ? text.replacingOccurrences(of: ":00", with: "") : text
+    }
+
+    /// "45 Min.", "2 Std.", "1 Std. 30 Min."
+    static func duration(_ minutes: Int) -> String {
+        minutes < 60 ? String(localized: "\(minutes) min") : minutes % 60 == 0 ? String(localized: "\(minutes / 60) h")
+            : String(localized: "\(minutes / 60) h \(minutes % 60) min")
+    }
+
+    /// Date, time and length of a task: "Heute 09:00–10:30", "Heute · 45 Min.".
+    static func due(_ task: DoTask, today: LocalDate) -> String? {
+        due(task.dueDate, task.time, task.durationMinutes, today: today)
+    }
+
+    static func due(_ date: LocalDate?, _ time: LocalTime?, _ minutes: Int?, today: LocalDate) -> String? {
+        guard let date else { return minutes.map(duration) }
+        let day = short(date, today: today)
+        return time.map { day + " " + span($0, minutes) } ?? minutes.map { day + " · " + duration($0) } ?? day
+    }
+
     static func withYear(_ date: LocalDate, locale: Locale = AppLanguage.locale) -> String {
         format(date, "d MMM yyyy", locale: locale)
     }
@@ -108,20 +143,5 @@ enum DayText {
     /// The heading of a day of the list Upcoming: "Mittwoch, 10. Dez." / "Wednesday, 10 Dec".
     static func heading(_ date: LocalDate, locale: Locale = AppLanguage.locale) -> String {
         format(date, "EEEE d MMM", locale: locale)
-    }
-
-    static func format(_ date: LocalDate, _ template: String, locale: Locale = AppLanguage.locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter.string(from: date.date())
-    }
-
-    static func time(_ time: LocalTime, locale: Locale = AppLanguage.locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.setLocalizedDateFormatFromTemplate("jm")
-        return formatter.string(from: LocalDate.today().date(time: time))
     }
 }

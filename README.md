@@ -35,6 +35,13 @@ screen and an iPhone held across keep the layout of the phone.
 </p>
 
 <p align="center">
+  <img src="docs/images/60-day.png" width="190" alt="Heute as the timeline of the day: every task at its time, what has none above it">
+  <img src="docs/images/62-only-this-time.png" width="190" alt="A repeating task moved in the day: just this once">
+  <img src="docs/images/64-free-time.png" width="190" alt="Free time tapped: the quick add at that time">
+  <img src="docs/images/60-day-dark.png" width="190" alt="The timeline in dark mode, in English">
+</p>
+
+<p align="center">
   <img src="docs/images/26-view-layouts.png" width="190" alt="Ansicht: a project as a list, a board or a calendar">
   <img src="docs/images/27-board.png" width="190" alt="A project as a board: a column per section">
   <img src="docs/images/28-calendar.png" width="190" alt="A project as a calendar: the month with dots, the chosen day, the tasks without a date">
@@ -43,29 +50,29 @@ screen and an iPhone held across keep the layout of the phone.
 
 <p align="center">
   <img src="docs/images/01-welcome.png" width="190" alt="The first start: on this iPhone, no account">
-  <img src="docs/images/16-local-list.png" width="190" alt="A list on this iPhone, its sync with ThixCloud">
+  <img src="docs/images/16-local-list.png" width="190" alt="A list on this iPhone, its sync with MatCloud">
   <img src="docs/images/17-widgets.png" width="190" alt="The widgets: Today, Upcoming, Add task">
   <img src="docs/images/18-widgets-lock.png" width="190" alt="The lock screen: inline, circular, rectangular">
 </p>
 
-The phone app of [MatDo](https://github.com/Real-TTX/MatDo) – its sister on Windows and macOS is ThixDo. A list lives **on this iPhone**
-(one tap at the first start, no account) – and, if you switch it on, syncs with **ThixCloud** (then it is the same list as ThixDo's on your computers) –
+The phone app of [MatDo](https://github.com/Real-TTX/MatDo) – its sister on Windows and macOS is [MatDo Desktop](https://github.com/Real-TTX/MatDoDesktop). A list lives **on this iPhone**
+(one tap at the first start, no account) – and, if you switch it on, syncs with **MatCloud** (then it is the same list as in MatDo on your computers) –
 or on your own **MatDo** server (with its teams and its quick add); you can have several and switch at the top left. One line becomes a task, read as MatDo reads it – German and English, dates, times, repetitions, `#Projekt`, `/Abschnitt`, `@label`,
 `p1`–`p4`, `{Frist}` and your keywords –, with what it read marked in the text. Heute, Demnächst, Eingang, Projekte with sections and sub-tasks, labels,
-filters, search and Erledigt; swipe right to complete, left to schedule (*Planen*: today, tomorrow, later this week, the weekend, next week – each with its day –, any day in the calendar, a time, a repetition) or delete, a long press for the menu. Everything works offline and goes up when
-the network is back (nothing is made twice, nothing is overwritten silently). Reminders at the time of a task with "Erledigt" and "Morgen"; the number of
+filters, search and Erledigt; swipe right to complete, left to schedule (*Planen*: today, tomorrow, later this week, the weekend, next week – each with its day –, any day in the calendar, a time, a repetition) or delete, a long press for the menu. Heute is a list or the **timeline of the day**: every task at its time and as high as it takes ("Bericht 9–10:30", "Wischen 30 Min."), what has no time yet waits above it and is dragged into the day; the lower edge changes the length, free time adds a task there, and a repeating task moves just this once. Everything works offline and goes up when
+the network is back (nothing is lost or made twice, and a task stays on the day it was meant for). Reminders at the time of a task with "Erledigt" and "Morgen"; the number of
 what is due on the icon if you like. Widgets for the home and lock screen (Today, Upcoming, a project or a label – check a task off
 right there), "Add task" in Control Center, and Siri: "Aufgabe zu MatDo hinzufügen". The screenshots come from the UI test against a list in memory (`scripts/mac.sh screenshots`).
 
 | | |
 |---|---|
 | Bundle | `info.schmoldt.matdo`, app group `group.info.schmoldt.matdo` |
-| Sign-in | none for a list on this iPhone; for its sync in the browser: ThixCloud app `do`; MatDo client `matdo-ios` |
+| Sign-in | none for a list on this iPhone; for its sync in the browser: MatCloud app `do`; MatDo client `matdo-ios` |
 | Widgets | `info.schmoldt.matdo.widgets` (same app group) |
 
-**On the iPad** the tabs become a sidebar as in Reminders: Heute, Demnächst and Eingang with their numbers, Suche, the projects, labels and filters
+**On the iPad** the tabs become a sidebar as in Reminders: Heute and Eingang with their numbers, Demnächst, Suche, the projects, labels and filters
 (each folds), Erledigt, the settings; the lists of the account at the top. A task opens in a column at the right, beside the list, a board or a
-calendar – which keep the whole width while none is open. Drag and drop as ThixDo's: the task in the hand is a straight card, the place it left fades, and what would take it lights up – a project, a label,
+calendar – which keep the whole width while none is open. Drag and drop as MatDo Desktop's: the task in the hand is a straight card, the place it left fades, and what would take it lights up – a project, a label,
 Heute or Eingang of the sidebar, another section or day of a list (the line shows where it lands in the order), a column of the board, a day of the
 calendar; what would change nothing takes no drop. The
 calendar's month shows the titles of the tasks in its days with the chosen day beside it. A keyboard: ⌘N a new task (with the defaults of the page),
@@ -73,6 +80,7 @@ calendar's month shows the titles of the tasks in its days with the chosen day b
 
 <p align="center">
   <img src="docs/images/ipad/matdo-02-task-across-light.jpg" width="400" alt="iPad across: the sidebar, Heute and a task in the column at the right">
+  <img src="docs/images/ipad/matdo-61-day-across-light.jpg" width="400" alt="iPad across: the timeline of the day beside what has no time yet">
   <img src="docs/images/ipad/matdo-08-calendar-across-light.jpg" width="400" alt="A project as a calendar: the titles in the month, the day beside it">
 </p>
 <p align="center">

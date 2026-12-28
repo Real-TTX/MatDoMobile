@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
@@ -19,18 +19,18 @@ packages:
   # MatKit by its tag (github.com/Real-TTX/MatKit); MATKIT_LOCAL=1 (scripts/build.sh) adds the checkout ../../MatKit as a local package, which overrides it
   MatKit:
     url: https://github.com/Real-TTX/MatKit
-    from: 0.1.0
+    from: 0.3.2
   # The shared fixtures of MatDo's domain (MatDo src/MatDo.Domain/Fixtures, product MatDoFixtures of MatDo's Package.swift): the cases the parser and
   # the repetitions, the calendar of a project and the rules of tasks (check-off, reopen, merge) must pass, the same as MatDo.Domain's C# tests.
-  # Taken by the commit of the tag MatDo.Domain/v1.2.0 (a new version: its tag's commit).
+  # Taken by the commit of the tag MatDo.Domain/v1.4.0 (a new version: its tag's commit).
   MatDoDomain:
     url: https://github.com/Real-TTX/MatDo
-    revision: 6981ff98ce549547075dfbf5cda5c23c9f9f892b
+    revision: f21ca0c25415fbc90628da349b951c827da324ad
 include:
   - path: matkit-local.yml
     enable: ${MATKIT_LOCAL}
 targets:
-  # MatDo: the phone app of MatDo (lists on MatDo servers and in ThixCloud, the cloud of the task family)
+  # MatDo: the phone app of MatDo (lists on MatDo servers and in MatCloud, the cloud of the task family)
   MatDo:
     type: application
     platform: iOS
@@ -56,7 +56,8 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSLocalNetworkUsageDescription: MatDo connects to your MatDo server in the local network.
+        NSLocalNetworkUsageDescription: MatDo connects to your server in the local network.
+        NSCameraUsageDescription: MatDo takes the photos that you attach to a task.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
@@ -86,6 +87,8 @@ targets:
         excludes: ["Info.plist", "*.entitlements"]
       - path: Shared/Widget
       - path: Shared/Model/LocalDate.swift
+      - path: Shared/Model/AppLanguage.swift
+      - path: Shared/Model/ThisDevice.swift
     dependencies:
       - package: MatKit
       - sdk: WidgetKit.framework

@@ -2,7 +2,7 @@ import MatKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Drag and drop of tasks (as ThixDo's "a task in the hand", as far as iOS lets a drag be shown: the preview of a drag cannot change while it moves, so
+// Drag and drop of tasks (as MatDo Desktop's "a task in the hand", as far as iOS lets a drag be shown: the preview of a drag cannot change while it moves, so
 // the targets show themselves instead). Wide (an iPad) a row of a list, a card of the board and a task of the calendar are lifted as `TaskInHand`; the
 // place it left stays faded; every target that would take it is lit while it is over it (the accent's soft fill and its outline: sidebar rows, the
 // groups of a list, a column, a day), where the order counts a line shows where it lands; a target that would change nothing takes no drop. On a
@@ -267,7 +267,7 @@ enum SidebarDrop {
     static func take(_ ids: [String], onto page: DoPage, in store: ListStore) -> Bool {
         var done = false
         for id in ids {
-            guard let task = store.data.tasks[id], accepts(task, onto: page, in: store) else { continue }
+            guard let task = store.task(id), accepts(task, onto: page, in: store) else { continue }
             switch page {
             case .project, .inbox:
                 guard let target = project(of: page, in: store) else { continue }
@@ -318,7 +318,7 @@ struct SidebarDropTarget: ViewModifier {
         content
             .listRowBackground(TaskDrag.shared.isTargeted(key) ? DropLook.highlight().padding(.horizontal, 8) : nil)
             .taskDrop(key) { id in
-                store.data.tasks[id].map { SidebarDrop.accepts($0, onto: page, in: store) } ?? false
+                store.task(id).map { SidebarDrop.accepts($0, onto: page, in: store) } ?? false
             } perform: { id in
                 SidebarDrop.take([id], onto: page, in: store)
             }
@@ -349,7 +349,7 @@ struct DropGroup: Equatable {
     }
 }
 
-/// What a task dropped into a group does (ThixDo: within its group = the order, under another section's heading = that section, under another day = that
+/// What a task dropped into a group does (MatDo Desktop: within its group = the order, under another section's heading = that section, under another day = that
 /// day). Pure, so the tests read it.
 enum ListDrop {
     enum Plan: Equatable {
@@ -387,14 +387,14 @@ enum ListDrop {
 
     @MainActor
     static func accepts(_ id: String, into group: DropGroup, before: String?, in store: ListStore) -> Bool {
-        guard let task = store.data.tasks[id], store.canEdit(id) else { return false }
+        guard let task = store.task(id), store.canEdit(id) else { return false }
         return plan(task, into: group, before: before) != nil
     }
 
     @MainActor
     @discardableResult
     static func take(_ id: String, into group: DropGroup, before: String?, in store: ListStore) -> Bool {
-        guard let task = store.data.tasks[id], store.canEdit(id), let plan = plan(task, into: group, before: before) else { return false }
+        guard let task = store.task(id), store.canEdit(id), let plan = plan(task, into: group, before: before) else { return false }
         switch plan {
         case .intoSection(let section, let order):
             store.update(id, ["sectionId": .optional(section), "parentId": .null])

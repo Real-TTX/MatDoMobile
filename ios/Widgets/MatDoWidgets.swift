@@ -26,7 +26,7 @@ struct TasksWidget: Widget {
     }
 }
 
-/// The entries of a widget: now, at every time of a task today still to come (it turns late), and at midnight (another day).
+/// The entries of a widget: now, and at midnight (another day).
 struct TasksProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TasksEntry {
         TasksEntry(date: Date(), configuration: TaskListConfiguration(view: .today), snapshot: Self.sample, hidden: [])
@@ -42,17 +42,8 @@ struct TasksProvider: AppIntentTimelineProvider {
         let now = Date()
         let snapshot = WidgetFeed.read()
         let hidden = WidgetFeed.hiddenTasks()
-        let calendar = Calendar.current
-        let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now.addingTimeInterval(86_400)
-        let today = LocalDate.today(now)
-        let list = snapshot.list(configuration.listID)
-        let times = Set((list?.tasks ?? []).filter { $0.due == today && !hidden.contains($0.id) }.compactMap(\.time))
-            .map { today.date(time: $0).addingTimeInterval(60) }
-            .filter { $0 > now && $0 < midnight }
-            .sorted()
-            .prefix(24)
-        let dates = [now] + times + [midnight]
-        let entries = dates.map { TasksEntry(date: $0, configuration: configuration, snapshot: snapshot, hidden: hidden) }
+        let midnight = LocalDate.today(now).adding(days: 1).date()
+        let entries = [now, midnight].map { TasksEntry(date: $0, configuration: configuration, snapshot: snapshot, hidden: hidden) }
         return Timeline(entries: entries, policy: .after(midnight))
     }
 

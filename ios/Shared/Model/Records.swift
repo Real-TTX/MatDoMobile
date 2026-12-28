@@ -1,7 +1,7 @@
 import Foundation
 import MatKit
 
-/// A record of a list in ThixDo's format (ThixDo `docs/FORMAT.md`): the same JSON is a file of a folder list, an item of ThixCloud and a body of
+/// A record of a list in the format of the task family (MatDoDesktop `docs/FORMAT.md`): the same JSON is a file of a folder list, an item of MatCloud and a body of
 /// MatDo's app API. It is kept as the JSON it came as – properties a newer client wrote survive this one (`unknown properties are kept`) – and read
 /// through typed properties.
 protocol Record: Hashable, Sendable {
@@ -140,10 +140,18 @@ struct DoProject: Record, Identifiable {
         set { fields["sections"] = .array(newValue.map { .object($0.fields) }) }
     }
 
-    /// The fixed id of the inbox of a ThixCloud (and folder) list (FORMAT.md): two devices that start a new list at once write the same record.
+    /// The fixed id of the inbox of a MatCloud (and folder) list (FORMAT.md): two devices that start a new list at once write the same record.
     static let inboxID = "inbox"
 
-    /// A new project; the inbox of a ThixCloud list has the id `inbox`.
+    /// The words for the inbox in the languages of MatDo: a text means the inbox by either one, and no other project may be called so.
+    static let inboxNames = ["Eingang", "Inbox"]
+
+    static func isInboxName(_ name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return inboxNames.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// A new project; the inbox of a MatCloud list has the id `inbox`.
     static func new(name: String, color: String = "#808080", isInbox: Bool = false, sortOrder: Int, by device: String, now: Date = Date()) -> DoProject {
         DoProject(fields: [
             "id": .string(isInbox ? inboxID : Format.newID()), "revision": 1, "updatedAt": .string(ISODate.format(now)), "updatedBy": .string(device),
@@ -176,6 +184,16 @@ struct DoLabel: Record, Identifiable {
 
     var isFavorite: Bool { bool("isFavorite") }
     var sortOrder: Double { number("sortOrder") }
+
+    /// A name as MatDo keeps it: no "@" in front, one word (a space ends a label in a text).
+    static func cleanName(_ text: String) -> String {
+        var name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.hasPrefix("@") {
+            name.removeFirst()
+        }
+
+        return name.split(whereSeparator: \.isWhitespace).joined(separator: "-")
+    }
 
     static func new(name: String, color: String = "#808080", sortOrder: Int, by device: String, now: Date = Date()) -> DoLabel {
         DoLabel(fields: [
@@ -271,6 +289,7 @@ struct DoTask: Record, Identifiable {
         set { fields["dueDate"] = .optional(newValue?.iso) }
     }
 
+    /// The time as it is given to the task; what it is on its date – this once perhaps another one – is `time` (`DayPlan.swift`).
     var dueTime: LocalTime? {
         get { fields["dueTime"]?.string.flatMap { LocalTime(text: $0) } }
         set { fields["dueTime"] = .optional(newValue?.text) }
@@ -336,8 +355,8 @@ struct DoTask: Record, Identifiable {
         DoTask(fields: [
             "id": .string(Format.newID()), "revision": 1, "updatedAt": .string(ISODate.format(now)), "updatedBy": .string(device),
             "createdAt": .string(ISODate.format(now)), "projectId": .optional(projectId), "sectionId": .null, "parentId": .null,
-            "content": .string(content), "description": .null, "priority": 4, "dueDate": .null, "dueTime": .null, "recurrence": .null,
-            "recurrenceText": .null, "deadlineDate": .null, "labels": .array([]), "isCompleted": false, "completedAt": .null, "sortOrder": 0,
+            "content": .string(content), "description": .null, "priority": 4, "dueDate": .null, "dueTime": .null, "durationMinutes": .null,
+            "recurrence": .null, "recurrenceText": .null, "deadlineDate": .null, "labels": .array([]), "isCompleted": false, "completedAt": .null, "sortOrder": 0,
             "assigneeId": .null, "assigneeName": .null, "source": "Mobile", "comments": .array([]), "completions": .array([]),
             "formatVersion": .int(Int64(Format.version)),
         ])
@@ -366,7 +385,7 @@ struct DoSettings: Hashable, Sendable {
         return out
     }
 
-    /// MatDo's keywords of a new account (`AccountService.DefaultKeywords`): a new ThixCloud list starts with them.
+    /// MatDo's keywords of a new account (`AccountService.DefaultKeywords`): a new MatCloud list starts with them.
     static func defaults(by device: String, now: Date = Date()) -> DoSettings {
         DoSettings(fields: [
             "id": "settings", "revision": 1, "updatedAt": .string(ISODate.format(now)), "updatedBy": .string(device),
