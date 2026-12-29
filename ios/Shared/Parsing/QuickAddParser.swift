@@ -63,7 +63,7 @@ struct ParseResult: Equatable, Sendable {
 /// The quick add: reads a task from one line of text, like Todoist does, in German and English – a port of MatDo's
 /// `Services/Parsing/QuickAddParser.cs` (change both; `QuickAddParserTests` carries MatDo's cases).
 /// `Milch kaufen morgen um 17 Uhr #Einkauf @laden p2`, `Projekt EIMER Angebot schreiben übermorgen 9:30 Priorität 1` (keywords from the settings),
-/// `Bericht morgen 9–10:30`, `Wohnung putzen 45 Min.`.
+/// `Bericht morgen 9–10:30`, `Wohnung putzen 45 Min.`, `Zahnarzt mo 9 Uhr`, `Müll mor` (days in short, as in Todoist).
 /// Every finding claims a part of the text; the parts are found from left to right, a longer one wins at the same place, and of each kind only the first
 /// counts (labels: all). What is not claimed is the title. Pure: everything it needs is in the `ParseContext`.
 enum QuickAddParser {
@@ -92,6 +92,8 @@ enum QuickAddParser {
         var isNew = false
         var priority: Int?
         var minutes: Int?
+        /// A day in two or three letters ("mo", "fri"): it counts only when the text names no other day ("Mo anrufen 24.12.").
+        var isShortDay = false
 
         var end: Int { start + length }
 
@@ -133,9 +135,9 @@ enum QuickAddParser {
         deadlines(text, ctx, &candidates)
 
         // the end date and "after completion" belong to a repeat: without one they are not taken (the date is then the due date)
-        var accepted = accept(candidates, ctx) { _ in true }
+        var accepted = acceptDays(candidates, ctx) { _ in true }
         if !accepted.contains(where: { $0.slots.contains(.recurrence) }) && accepted.contains(where: { $0.slots.contains(.until) || $0.slots.contains(.fromDone) }) {
-            accepted = accept(candidates, ctx) { !$0.slots.contains(.until) && !$0.slots.contains(.fromDone) }
+            accepted = acceptDays(candidates, ctx) { !$0.slots.contains(.until) && !$0.slots.contains(.fromDone) }
         }
 
         // the section is looked for in the project that was found (or the inbox)
@@ -182,6 +184,12 @@ enum QuickAddParser {
 
         result.title = title(text, accepted)
         return result
+    }
+
+    /// A day in two or three letters is only looked at when nothing else in the text says the day.
+    private static func acceptDays(_ candidates: [Candidate], _ ctx: ParseContext, _ filter: (Candidate) -> Bool) -> [Candidate] {
+        let clear = accept(candidates, ctx) { !$0.isShortDay && filter($0) }
+        return clear.contains { $0.slots.contains(.date) } || !candidates.contains { $0.isShortDay } ? clear : accept(candidates, ctx, filter)
     }
 
     /// Left to right, the longer one first at the same place (the end date of a repeat before a plain date); a kind that is taken does not take a second one.
@@ -483,8 +491,10 @@ enum QuickAddParser {
             dates(inner, ctx, &found)
             let trimmed = inner.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count
             let date = found.first { $0.start == 0 && $0.length == trimmed && $0.date != nil } ?? found.first { $0.date != nil && trimmed == $0.length }
-            if let date {
-                list.append(Candidate(kind: .deadline, start: i, length: close - i + 1, slot: .deadline, date: date.date))
+            // "{do}": nothing else can be meant there
+            let only = date == nil ? onlyDay.matches(inner).first.map { nextWeekday(ctx.today, weekday($0.group("dow")), strictlyAfter: false) } : nil
+            if let day = date?.date ?? only {
+                list.append(Candidate(kind: .deadline, start: i, length: close - i + 1, slot: .deadline, date: day))
             }
 
             let next = i + 1
@@ -667,6 +677,7 @@ enum QuickAddParser {
         }
 
         let ns = text as NSString
+        let days = shortDays(text, ctx.today)
         for m in untilLead.matches(text) {
             let at = m.end
             var found: [Candidate] = []
@@ -675,6 +686,9 @@ enum QuickAddParser {
                 .sorted { ($0.element.length, -$0.offset) > ($1.element.length, -$1.offset) }.first?.element
             if let date {
                 list.append(Candidate(kind: .recurrence, start: m.index, length: m.length + date.length, slot: .until, date: date.date))
+            } else if let day = days.first(where: { $0.day == at }) {
+                // "bis so" at the end: only the whole text says that it is one
+                list.append(Candidate(kind: .recurrence, start: m.index, length: day.end - m.index, slot: .until, date: day.date))
             }
         }
 
@@ -697,14 +711,80 @@ enum QuickAddParser {
     private static let monthDay = NetRegex(B + lead + "(?<mon>" + months + #")\.?\s+(?<d>\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(?<y>\d{4}))?"# + E)
     // am 15. (this month, or the next when the day has passed); MatDo's `{E}?` after it is an optional assertion, which asks nothing
     private static let dayOnly = NetRegex(B + #"(?:am|on\s+the)\s+(?<d>\d{1,2})(?:\.|st|nd|rd|th)"#)
-    private static let relative = NetRegex(B + lead + #"(?:(?<w>übermorgen|uebermorgen|day\s+after\s+tomorrow|heute|today|tonight|morgen|tomorrow|tmr)(?:\s+(?<part>"# + dayParts + "))?)" + E)
+    private static let relative = NetRegex(B + lead + #"(?:(?<w>übermorgen|uebermorgen|day\s+after\s+tomorrow|heute?|today|tonight|morgen|mor|tomorrow|tmrw?)(?:\s+(?<part>"# + dayParts + "))?)" + E)
     private static let inSpan = NetRegex(B + #"(?:in|innerhalb\s+von)\s+"# + number + #"\s+(?<unit>tage?n?|wochen?|monate?n?|jahre?n?|days?|weeks?|months?|years?)"# + E)
     private static let weekdayRegex = NetRegex(B + lead + #"(?<next>übernächste[nrs]?|uebernaechste[nrs]?|nächste[nrs]?|naechste[nrs]?|kommende[nrs]?|diese[nrs]?|next|this|coming)?\s*(?<dow>"# + weekdays + ")" + E)
     // a week that is named: next week, the week after next
     private static let weekWords = #"(?<after>übernächste[nrs]?|uebernaechste[nrs]?)\s+woche|(?:nächste[nrs]?|naechste[nrs]?|kommende[nrs]?)\s+woche|next\s+week|(?<after2>week\s+after\s+next)"#
     // a weekday in that week, in either order: "nächste Woche Mittwoch", "Mittwoch nächste Woche", "am Mittwoch der nächsten Woche", "next week friday"
-    private static let weekThenDay = NetRegex(B + lead + "(?:" + weekWords + #")\s+(?:am\s+|on\s+)?(?<dow>"# + weekdays + ")" + E)
-    private static let dayThenWeek = NetRegex(B + lead + "(?<dow>" + weekdays + #")\s+(?:in\s+der\s+|der\s+|in\s+)?(?:"# + weekWords + ")" + E)
+    private static let weekThenDay = NetRegex(B + lead + "(?:" + weekWords + #")\s+(?:am\s+|on\s+)?(?<dow>"# + weekdays + "|" + sureDay + ")" + E)
+    private static let dayThenWeek = NetRegex(B + lead + "(?<dow>" + weekdays + "|" + sureDay + #")\s+(?:in\s+der\s+|der\s+|in\s+)?(?:"# + weekWords + ")" + E)
+
+    // MARK: days in short: "mo", "Di.", "am do", "fri"
+
+    // A word of its own: no part of "Mo-Fr", "#mo" or "di@example.com".
+    private static let W = #"(?<![^\s(])"#
+    private static let wEnd = #"\.?(?=$|[\s,;:!?)])"#
+    // These are days wherever they stand – but "5 mo" and "5 mi" are months and miles, and "Fr. Müller" is a person.
+    private static let sureDay = #"(?:(?<!(?:^|\s)\d{1,3}\s)(?:mon?|mi)|di|fri|fr(?!\.\s+(?-i:\p{Lu}))|sa|tues|wed|thurs|thur|thu)"# + wEnd
+    // These are other words, too ("so schnell wie möglich", "do the dishes", "the sun", "ich tue"): the text around them has to say that a day is meant.
+    private static let noDayAfter = #"(?<!(?:^|\s)(?:to|the|i|we|you|they|ich|wir)\s)"#
+    private static let clockAfter = #"(?:\d{1,2}(?:[:.]\d{2})?(?:\s*[-–]\s*\d{1,2}(?:[:.]\d{2})?)?\s*(?:uhr|am|pm|o'clock)(?![\p{L}\p{N}_])|\d{1,2}:\d{2})"#
+    private static let nextWords = "übernächste[nrs]?|uebernaechste[nrs]?|nächste[nrs]?|naechste[nrs]?|kommende[nrs]?|diese[nrs]?|next|this|coming"
+    private static let nextOne = "übernächsten|uebernaechsten|nächsten|naechsten|kommenden"
+
+    private static let shortDay: NetRegex = {
+        // "mo", "am Di.", "nächsten fr", "by fri"
+        let sure = lead + "(?:(?<next>" + nextWords + #")\s+)?(?<dow>"# + sureDay + ")"
+        // "am so", "am nächsten do", "kommenden so" – not "I am so happy"
+        let german = #"(?:(?<!(?:^|\s)i\s)am\s+(?:(?<next>"# + nextOne + #")\s+)?|(?<next>"# + nextOne + #"|diesen)\s+)(?<dow>so|do)"# + wEnd
+        // "on sat", "next sun"
+        let english = #"(?:on\s+(?:(?<next>next|this|coming)\s+)?|(?<next>next|this|coming)\s+)(?<dow>sat|sun|tue)"# + wEnd
+        // with a time behind it: "do 9:30", "so 15 Uhr" ("so um 15 Uhr" is about three)
+        let withTime = lead + noDayAfter + #"(?:(?<dow>so)(?=\.?\s+"# + clockAfter + #")|(?<dow>do|sat|sun|tue)(?=\.?\s+(?:"# + clockAfter
+            + #"|(?:um|at)\s+\d))|(?<today>(?-i:heu))(?=\s+(?:"# + clockAfter + #"|um\s+\d)))"# + wEnd
+        // the last word, or before the marks behind it: "Oma anrufen so #Familie p2"
+        let last = "(?!^)" + lead + noDayAfter
+            + #"(?:(?<dow>so|do|sat|sun|tue)|(?<today>(?-i:heu)))(?=\.?(?:\s*$|\s+(?:[#@/\{]|(?:p|!!)[1-4](?![\p{L}\p{N}_]))))"# + wEnd
+        // with a capital in the middle of a sentence: "Zahnarzt Do mit Anna"
+        let capital = #"(?:(?<=[^\s.!?:;(]\s)"# + lead + #"|(?:bis(?:\s+zum)?|by|für|fuer|for|ab|due)\s+)"# + noDayAfter + "(?<dow>(?-i:So|Do|Sat|Sun|Tue))" + wEnd
+        return NetRegex(W + "(?:" + [sure, german, english, withTime, last, capital].joined(separator: "|") + ")")
+    }()
+
+    // "Mo-Fr", "Mo, Mi und Fr", "Sa & So": several days are no date
+    private static let dayRun = NetRegex(B + day + #"(?:\s*(?:[-–—/&+,]|(?<![\p{L}])(?:bis|und|oder|and|or|to|till|until)(?![\p{L}]))\s*"# + day + ")+")
+    // "Do, 24.12.", "Freitag den 24. Dezember": the day of the week that stands before a date belongs to it
+    private static let dayBeforeDate = NetRegex(W + lead + "(?:" + weekdays + "|(?:" + dayShort + #")\.?)(?:\s*,)?\s+(?:(?:den|the)\s+)?$"#)
+    private static let onlyDay = NetRegex(#"^\s*(?<dow>"# + dayShort + #")\.?\s*$"#)
+
+    /// The days in two or three letters: where the words begin (with "am", "bis"), where the day itself does, and its date.
+    private static func shortDays(_ text: String, _ today: LocalDate) -> [(start: Int, day: Int, end: Int, date: LocalDate)] {
+        shortDay.matches(text).compactMap { m in
+            if let at = m.groupIndex("today") {
+                return (m.index, at, m.end, today)
+            }
+
+            guard let at = m.groupIndex("dow"), !isInRun(text, at, m.group("dow")) else {
+                return nil
+            }
+
+            return (m.index, at, m.end, namedDay(today, m))
+        }
+    }
+
+    private static func isInRun(_ text: String, _ start: Int, _ day: String) -> Bool {
+        dayRun.matches(text).contains { start < $0.end && $0.index < start + day.utf16.count }
+    }
+
+    /// The day of the week of a match, with "next" and "the one after" before it.
+    private static func namedDay(_ today: LocalDate, _ m: NetMatch) -> LocalDate {
+        let word = m.group("next").lowercased()
+        let strictly = !word.isEmpty && !word.hasPrefix("dies") && word != "this"
+        let date = nextWeekday(today, weekday(m.group("dow")), strictlyAfter: strictly)
+        // "übernächsten Freitag": the one after the next one
+        return word.hasPrefix("über") || word.hasPrefix("ueber") ? date.adding(days: 7) : date
+    }
+
     // a moment from now: "in 10 min", "in 2 Stunden", "in einer halben Stunde", "in 15 minutes", "in an hour"
     private static let inTime = NetRegex(B + #"(?:in|innerhalb\s+von)\s+(?:(?<half>einer\s+halben\s+stunde|half\s+an\s+hour|a\s+half\s+hour)|"# + number
         + #"\s*(?<unit>minuten|minute|minutes|mins?|stunden|stunde|std|hours?|hrs?|h))"# + E)
@@ -718,6 +798,7 @@ enum QuickAddParser {
 
     private static func dates(_ text: String, _ ctx: ParseContext, _ list: inout [Candidate]) {
         let today = ctx.today
+        let before = list.count
 
         for m in isoDate.matches(text) {
             addDate(&list, m, makeDate(int(m, "y"), int(m, "m"), int(m, "d")))
@@ -739,6 +820,14 @@ enum QuickAddParser {
             addDate(&list, m, resolve(today, m.has("y") ? int(m, "y") : nil, month(m.group("mon")), int(m, "d")))
         }
 
+        // "Do, 24.12.": the day of the week goes along
+        let ns = text as NSString
+        for c in Array(list[before...]) {
+            if let m = dayBeforeDate.matches(ns.substring(to: c.start)).first {
+                list.append(Candidate(kind: .date, start: m.index, length: c.end - m.index, slot: .date, date: c.date))
+            }
+        }
+
         for m in dayOnly.matches(text) {
             let d = int(m, "d")
             var date = makeDate(today.year, today.month, d)
@@ -754,8 +843,8 @@ enum QuickAddParser {
             let w = m.group("w").lowercased()
             let date: LocalDate
             switch w {
-            case "heute", "today", "tonight": date = today
-            case "morgen", "tomorrow", "tmr": date = today.adding(days: 1)
+            case "heute", "heut", "today", "tonight": date = today
+            case "morgen", "mor", "tomorrow", "tmr", "tmrw": date = today.adding(days: 1)
             default: date = today.adding(days: 2)
             }
 
@@ -790,17 +879,23 @@ enum QuickAddParser {
         }
 
         for m in weekdayRegex.matches(text) {
-            let dow = weekday(m.group("dow"))
-            let word = m.group("next").lowercased()
-            let strictly = !word.isEmpty && !word.hasPrefix("dies") && word != "this"
-            let date = nextWeekday(today, dow, strictlyAfter: strictly)
-            // "übernächsten Freitag": the one after the next one
-            addDate(&list, m, word.hasPrefix("über") || word.hasPrefix("ueber") ? date.adding(days: 7) : date)
+            addDate(&list, m, namedDay(today, m))
+        }
+
+        for day in shortDays(text, today) {
+            let c = Candidate(kind: .date, start: day.start, length: day.end - day.start, slot: .date, date: day.date)
+            c.isShortDay = true
+            list.append(c)
         }
 
         // a weekday of a named week (the weeks start on Monday): longer than the week or the weekday alone, so it wins over both
         for regex in [weekThenDay, dayThenWeek] {
             for m in regex.matches(text) {
+                // "nächste Woche Mo-Fr" is no Monday
+                if let at = m.groupIndex("dow"), m.group("dow").utf16.count < 6, isInRun(text, at, m.group("dow")) {
+                    continue
+                }
+
                 let weeks = m.has("after") || m.has("after2") ? 2 : 1
                 let dow = weekday(m.group("dow"))
                 addDate(&list, m, today.monday.adding(days: 7 * weeks + (dow + 6) % 7))
