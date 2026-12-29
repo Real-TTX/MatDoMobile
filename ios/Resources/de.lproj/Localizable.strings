@@ -21,7 +21,7 @@
 "Loading …" = "Wird geladen …";
 "Not loaded yet" = "Noch nicht geladen";
 "Nothing to do" = "Nichts zu tun";
-"Add your first task – the quick add reads dates, #projects, @labels and p1–p4." = "Leg deine erste Aufgabe an – die Schnelleingabe erkennt Datum, #Projekte, @Labels und p1–p4.";
+"Add your first task. The quick add reads “tomorrow 5pm”, “fri”, #project, @label and p1." = "Leg deine erste Aufgabe an. Die Schnelleingabe versteht „morgen 17 Uhr“, „fr“, #Projekt, @Label und p1.";
 "Tasks with a date show up here." = "Hier stehen Aufgaben mit Datum.";
 "No tasks in this project yet." = "In diesem Projekt gibt es noch keine Aufgaben.";
 "No open tasks with this label." = "Keine offenen Aufgaben mit diesem Label.";

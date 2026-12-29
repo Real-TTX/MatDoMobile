@@ -182,6 +182,7 @@ struct SignInView: View {
         }
     }
 
+    @ViewBuilder
     private var field: some View {
         Section {
             // another address: what was said about the one before does not count any more
@@ -202,17 +203,27 @@ struct SignInView: View {
                     .foregroundStyle(MatTheme.errorText)
                     .accessibilityIdentifier("addressProblem")
             }
-            Button(action: connect) {
-                HStack {
-                    Text("Connect")
-                    Spacer()
-                    if busy { ProgressView() }
-                }
-            }
-            .disabled(busy || MatServer.normalize(address) == nil)
-            .accessibilityIdentifier("connect")
         } header: {
             Text(isCloud ? String(localized: "Address of MatCloud") : String(localized: "Address of the server"))
+        }
+        .listSectionSpacing(.compact)
+
+        // a button with a shape of its own: as a grey row under the empty field it looked like a second field (TestFlight, 29.12.2026)
+        Section {
+            Button(action: connect) {
+                Text("Connect")
+                    .fontWeight(.semibold)
+                    .opacity(busy ? 0 : 1)
+                    .frame(maxWidth: .infinity)
+                    .overlay { if busy { ProgressView() } }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(MatTheme.doRed)
+            .disabled(busy || MatServer.normalize(address) == nil)
+            .accessibilityIdentifier("connect")
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         } footer: {
             Text("You sign in in the browser and allow this iPhone there. The app never sees your password.")
         }

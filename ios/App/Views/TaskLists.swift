@@ -4,7 +4,7 @@ import SwiftUI
 extension ListStore {
     /// What an empty page says: how the first task is made as long as there is none at all, else what belongs on the page.
     func emptyText(_ page: String?) -> String? {
-        data.tasks.isEmpty ? String(localized: "Add your first task – the quick add reads dates, #projects, @labels and p1–p4.") : page
+        data.tasks.isEmpty ? String(localized: "Add your first task. The quick add reads “tomorrow 5pm”, “fri”, #project, @label and p1.") : page
     }
 
     /// The list of a server that was never read here: what is in it is not known, so no page may say that it is empty.
