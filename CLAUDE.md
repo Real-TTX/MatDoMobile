@@ -65,7 +65,8 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   `Parsing/QuickAddParser.cs`, `Parsing/Recurrence.cs`; the server, MatDo Desktop and MatCloud take that package, MatDesign `docs/DOMAIN-PACKAGES.md`).
   **`Tests/DomainFixtureTests.swift` holds the port to it**: every case of MatDo.Domain's shared fixtures (`quickadd.json`, `recurrence.json` – the Swift
   package `MatDoFixtures` of MatDo's `Package.swift`, `project.yml` takes it by the commit of the tag `MatDo.Domain/v<version>`) must give the C# answer.
-  A change of the parser is made in MatDo.Domain first (new fixtures, new version), then here, then the commit in `project.yml` is raised. The patterns are MatDo's, written as .NET patterns: `NetRegex` gives the groups that
+  A change of the parser is made in MatDo.Domain first (new fixtures, new version), then here, then the commit in `project.yml` is raised (1.5, 29.12.2026: days in short,
+  "mo", "Di.", "mor" – a list on a server reads them once that server has MatDo.Domain 1.5). The patterns are MatDo's, written as .NET patterns: `NetRegex` gives the groups that
   share a name in .NET (`bang`, `wdows`, `mday` …) names of their own for ICU and reads them back as one; positions are UTF-16 offsets as in C#. A pattern with
   a person's keywords goes through `NetRegex(checked:)`: one that does not compile is left out (the keyword is synced – a crash would come back with every letter).
   `Tests/QuickAddParserTests.swift` carries MatDo's `QuickAddParserTests` and `RecurrenceTests` with the same expected results (Monday 19 Oct 2026, 10:00).
@@ -74,7 +75,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   (`AppLanguage.locale`), the same in the app, the notifications and the widgets.
 - **Lists on this iPhone** (kind `local`): the first start offers "Auf diesem iPhone starten" first (`WelcomeView`, one tap = `AppModel.startLocal`,
   named "Mein iPhone", Heute opens), then "MatCloud verbinden" (a new local list with the sync on at once) and "Server verbinden"; Settings ›
-  Verbindungen adds the same three. The sign-in is `SignInView` in MatKit's building blocks (`MatServer.reach`, the page of the server with the code above it, `MatSignInWaiting`
+  Verbindungen adds the same three. The sign-in is `SignInView` in MatKit's building blocks (`MatServer.reach`, "Verbinden" as a filled button of the whole width – as a grey row under the empty field a tester took it for a second field –, the page of the server with the code above it, `MatSignInWaiting`
   behind it with "Adresse ändern"); what an error means says `SignInView.problem`, under the address. `LocalListView`: name, tasks, the switch "Mit MatCloud synchronisieren" (on = `SignInView(target: .cloud(listID:))`, the
   sign-in in the browser → `AppModel.linkCloud`; off = `unlinkCloud` after a question: the device signs out of the cloud (`leaveCloud`), token and link go,
   the list stays as it is), with the sync on the account, last sync, changes waiting, "Jetzt synchronisieren"; delete (asks; the file goes and the device signs out – with the
