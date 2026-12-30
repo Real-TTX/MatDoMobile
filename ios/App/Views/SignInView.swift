@@ -208,23 +208,7 @@ struct SignInView: View {
         }
         .listSectionSpacing(.compact)
 
-        // a button with a shape of its own: as a grey row under the empty field it looked like a second field (TestFlight, 29.12.2026)
-        Section {
-            Button(action: connect) {
-                Text("Connect")
-                    .fontWeight(.semibold)
-                    .opacity(busy ? 0 : 1)
-                    .frame(maxWidth: .infinity)
-                    .overlay { if busy { ProgressView() } }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(MatTheme.doRed)
-            .disabled(busy || MatServer.normalize(address) == nil)
-            .accessibilityIdentifier("connect")
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-        } footer: {
+        MatSignInButton(String(localized: "Connect"), tint: MatTheme.doRed, isBusy: busy, isReady: MatServer.normalize(address) != nil, action: connect) {
             Text("You sign in in the browser and allow this iPhone there. The app never sees your password.")
         }
     }

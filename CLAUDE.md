@@ -75,7 +75,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   (`AppLanguage.locale`), the same in the app, the notifications and the widgets.
 - **Lists on this iPhone** (kind `local`): the first start offers "Auf diesem iPhone starten" first (`WelcomeView`, one tap = `AppModel.startLocal`,
   named "Mein iPhone", Heute opens), then "MatCloud verbinden" (a new local list with the sync on at once) and "Server verbinden"; Settings ›
-  Verbindungen adds the same three. The sign-in is `SignInView` in MatKit's building blocks (`MatServer.reach`, "Verbinden" as a filled button of the whole width – as a grey row under the empty field a tester took it for a second field –, the page of the server with the code above it, `MatSignInWaiting`
+  Verbindungen adds the same three. The sign-in is `SignInView` in MatKit's building blocks (`MatServer.reach`, `MatSignInButton` – as a grey row under the empty field a tester took "Verbinden" for a second field –, the page of the server with the code above it, `MatSignInWaiting`
   behind it with "Adresse ändern"); what an error means says `SignInView.problem`, under the address. `LocalListView`: name, tasks, the switch "Mit MatCloud synchronisieren" (on = `SignInView(target: .cloud(listID:))`, the
   sign-in in the browser → `AppModel.linkCloud`; off = `unlinkCloud` after a question: the device signs out of the cloud (`leaveCloud`), token and link go,
   the list stays as it is), with the sync on the account, last sync, changes waiting, "Jetzt synchronisieren"; delete (asks; the file goes and the device signs out – with the
