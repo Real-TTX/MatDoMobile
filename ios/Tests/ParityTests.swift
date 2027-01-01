@@ -111,6 +111,11 @@ final class ParityMatDoTests: XCTestCase {
 
         XCTAssertTrue(ListDrop.take(parent, into: DropGroup(kind: .project(inbox)), before: nil, in: store))
         XCTAssertEqual(store.task(parent)?.projectId, inbox)
+        // sent before the test ends: what still waits would reach the server of the next test
+        await store.sync()
+        XCTAssertEqual(store.pending, 0)
+        XCTAssertEqual(matdo.task(parent)?.projectId, inbox)
+        XCTAssertEqual(matdo.task(child)?.projectId, inbox, "its sub-task goes along")
     }
 
     func testAssignedToMeFindsTheTasksOfThePerson() async throws {
