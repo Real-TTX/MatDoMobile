@@ -92,6 +92,8 @@ enum QuickAddParser {
         var isNew = false
         var priority: Int?
         var minutes: Int?
+        /// The day of a yearly repeat that names it ("jeden 27. Januar").
+        var yearDay: (month: Int, day: Int)?
         /// A day in two or three letters ("mo", "fri"): it counts only when the text names no other day ("Mo anrufen 24.12.").
         var isShortDay = false
 
@@ -170,7 +172,7 @@ enum QuickAddParser {
             rule.until = until
             result.recurrence = rule.description
             result.recurrenceText = ruleWords.joined(separator: " ")
-            result.dueDate = result.dueDate.map { Recurrence.firstOnOrAfter(rule.description, $0) } ?? rec.date
+            result.dueDate = result.dueDate.map { firstOf(rule.description, rec.yearDay, $0) } ?? rec.date
         }
 
         // a time without a day: today, or tomorrow when the time has passed already
@@ -512,26 +514,41 @@ enum QuickAddParser {
     // "montags und donnerstags", "mondays"
     private static let plurals = "montags|dienstags|mittwochs|donnerstags|freitags|samstags|sonnabends|sonntags|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays"
     private static let pluralList = "(?:" + plurals + ")(?:" + listJoin + "(?:" + plurals + "))*"
-    private static let ordinals = "ersten|zweiten|dritten|vierten|letzten|first|second|third|fourth|last"
+    private static let ordinals = #"ersten|zweiten|dritten|vierten|letzten|first|second|third|fourth|last|[1-4](?:\.|st|nd|rd|th)"#
+    // the weekday after an ordinal, also short ("3rd fri", "1. Mo"); "do" and "so" are other words, too: with a capital, at the end, before a time or "im Monat"
+    private static let ordinalDay = "(?:" + weekdays + "|" + sureDay + "|(?:sat|sun|tue|(?-i:Do|So))" + wEnd
+        + #"|(?:do|so)\.?(?=\s*$|"# + inTheMonth + #"|\s+(?:"# + clockAfter + #"|(?:um|at)\s+\d)))"#
+    // a number that is a day of the month: not "5th friday" – there is no rule for a fifth weekday, and the 5th would be wrong
+    private static let noWeekdayNumber = #"(?!5(?:\.|st|nd|rd|th)\s+"# + ordinalDay + #"(?![\p{L}\p{N}_]))"#
     private static let inTheMonth = #"\s+(?:im\s+monat|des\s+monats|eines\s+monats|jeden\s+monats|of\s+(?:the|each|every)\s+month|in\s+the\s+month)"#
-    // the day in a month: "am 15.", "on the 15th", "am letzten Tag", "am ersten Montag"
-    private static let monthDetail = #"\s+(?:am|an|on\s+the|on)\s+(?:(?<mday>\d{1,2})(?:\.|st|nd|rd|th)?|(?<mlast>letzten\s+tag|last\s+day)|(?<mord>"#
-        + ordinals + #")\s+(?<modow>"# + weekdays + "))"
+    // the day in a month: "am 15.", "on the 15th", "am letzten Tag", "am ersten Montag", "on the 3rd friday"
+    private static let monthDetail = #"\s+(?:am|an|on\s+the|on)\s+(?:(?<mord>"# + ordinals + #")\s+(?<modow>"# + ordinalDay + ")|" + noWeekdayNumber
+        + #"(?<mday>\d{1,2})(?:\.|st|nd|rd|th)?|(?<mlast>letzten\s+tag|last\s+day))"#
 
     // "jeden" / "every" with "!" counts from the check-off (as in Todoist: "every! 3 months")
     private static let recurrenceRegex = NetRegex(
-        B + #"(?:(?<daily>täglich|taeglich|daily|jeden\s+tag|every\s+day)"#
-        + #"|(?<weekdays>werktags|jeden\s+werktag|every\s+weekday|every\s+workday)"#
-        + #"|(?<weekly>wöchentlich|woechentlich|weekly|jede\s+woche|every\s+week)(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + "))?"
-        + #"|(?<monthly>monatlich|monthly|jeden\s+monat|every\s+month)(?:"# + monthDetail + ")?"
-        + #"|(?<yearly>jährlich|jaehrlich|yearly|annually|jedes\s+jahr|every\s+year)"#
-        + #"|(?:jeden|jedes|every)(?<bang>!)?\s+(?<mlast>monatsletzten|monatsende|letzten\s+(?:tag\s+)?(?:des|im)\s+monats?|last\s+day\s+of\s+(?:the|each|every)\s+month|end\s+of\s+(?:the\s+)?month)"#
-        + #"|(?:jeden|jede|jedes|every)(?<bang>!)?\s+(?<nth>zweite[ns]?|dritte[ns]?|vierte[ns]?|other|second|third|fourth)\s+(?<nunit>tag|woche|monat|jahr|day|week|month|year)(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + "))?"
-        + #"|(?:jeden|every)(?<bang>!)?\s+(?<mord>"# + ordinals + #")\s+(?<modow>"# + weekdays + ")(?<inmonth>" + inTheMonth + ")?"
+        B + #"(?:(?<daily>täglich|taeglich|daily|(?:jeden|every)(?<bang>!)?\s+(?:tag|day))"#
+        + #"|(?<weekdays>werktags|(?:jeden|every)(?<bang>!)?\s+(?:werktag|weekday|workday))"#
+        + #"|(?<weekly>wöchentlich|woechentlich|weekly|(?:jede|every)(?<bang>!)?\s+(?:woche|week))(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + "))?"
+        + #"|(?<monthly>monatlich|monthly|(?:jeden|every)(?<bang>!)?\s+(?:monat|month))(?:"# + monthDetail + ")?"
+        // not "every quarter of an hour"
+        + #"|(?<quarterly>(?:jedes|every)(?<bang>!)?\s+(?:quartal|quarter))(?!\s+(?:of|hour|past|to)(?!\p{L}))(?:"# + monthDetail + ")?"
+        + #"|(?<yearly>jährlich|jaehrlich|yearly|annually|(?:jedes|every)(?<bang>!)?\s+(?:jahr|year))"#
+        // a day of the year: "jeden 27. Januar", "every 27th of january", "every jan 27", "jeden 24.12."
+        + #"|(?:jeden|every)(?<bang>!)?\s+(?:(?<yday>\d{1,2})(?:\.|st|nd|rd|th)?\s*(?:of\s+)?(?<ymon>"# + months + #")\.?|(?<ymon>"# + months
+        + #")\.?\s+(?<yday>\d{1,2})(?:st|nd|rd|th)?(?![:.]\d|\s*(?:uhr|am|pm|o'clock)(?!\p{L}))|(?<yday>\d{1,2})\.(?<ymonth>\d{1,2})\.)"#
+        + #"|(?:jedes|every)(?<bang>!)?\s+(?:(?<other>zweite|andere|2\.|other|second|2nd)\s+)?(?<weekend>wochenende|weekend)"#
+        + #"|(?:jeden|jedes|every)(?<bang>!)?\s+(?<mlast>monatsletzten|monatsende|letzten\s+(?:tag\s+)?(?:des|im)\s+monats?|last\s+day\s+of\s+(?:the|each|every)\s+month|end\s+of\s+(?:the\s+)?month"#
+        // "every last day of school" is something else
+        + #"|(?:letzten\s+tag|last\s+day)(?!\s+(?:of|in|before|des|der|im|vom|vor)(?!\p{L})))"#
+        // "every 15th day of the month" is the 15th, "every 15th day" every 15 days
+        + #"|(?:jeden|every)(?<bang>!)?\s+(?<mday>\d{1,2})(?:\.|st|nd|rd|th)\s+(?:tag|day)"# + inTheMonth
+        + #"|(?:jeden|jede|jedes|every)(?<bang>!)?\s+(?<nth>zweite[ns]?|dritte[ns]?|vierte[ns]?|other|second|third|fourth|(?:[2-9]|[1-9]\d)(?:\.|st|nd|rd|th))\s+(?<nunit>tag|woche|monat|jahr|day|week|month|year)(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + "))?"
+        + #"|(?:jeden|every)(?<bang>!)?\s+(?<mord>"# + ordinals + #")\s+(?<modow>"# + ordinalDay + ")(?<inmonth>" + inTheMonth + ")?"
         + #"|(?:jeden|jede|every)(?<bang>!)?\s+(?:(?<other>anderen|other)\s+)?(?<dows>"# + dayList + ")"
         + "|(?<pdows>" + pluralList + ")"
         + #"|(?:alle|every)(?<bang>!)?\s+"# + number + #"\s+(?<unit>tage?n?|wochen?|monate?n?|jahre?n?|days?|weeks?|months?|years?)(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + ")|" + monthDetail + ")?"
-        + #"|(?:jeden|every)(?<bang>!)?\s+(?<mday>\d{1,2})(?:\.|st|nd|rd|th)?(?:\s+(?:des\s+monats|of\s+the\s+month))?"#
+        + #"|(?:jeden|every)(?<bang>!)?\s+"# + noWeekdayNumber + #"(?<mday>\d{1,2})(?:\.|st|nd|rd|th)?(?:\s+(?:des\s+monats|of\s+the\s+month))?"#
         + #")(?![\p{L}\p{N}_])"#)
 
     private static func recurrences(_ text: String, _ ctx: ParseContext, _ list: inout [Candidate]) {
@@ -544,13 +561,48 @@ enum QuickAddParser {
                 rule += ";c"
             }
 
+            let yearDay = m.has("yday") ? (month: monthOf(m), day: Int(m.group("yday")) ?? 0) : nil
             let c = Candidate(kind: .recurrence, start: m.index, length: m.length, slot: .recurrence, name: m.value,
-                              date: Recurrence.firstOnOrAfter(rule, ctx.today), rule: rule)
+                              date: firstOf(rule, yearDay, ctx.today), rule: rule)
+            c.yearDay = yearDay
             list.append(c)
         }
     }
 
+    private static func monthOf(_ m: NetMatch) -> Int {
+        m.has("ymonth") ? Int(m.group("ymonth")) ?? 0 : month(m.group("ymon"))
+    }
+
+    /// The first day of a repeat on or after a start; a yearly one that names its day begins there (29 February: in the next leap year).
+    private static func firstOf(_ rule: String, _ yearDay: (month: Int, day: Int)?, _ start: LocalDate) -> LocalDate {
+        guard let yearDay else {
+            return Recurrence.firstOnOrAfter(rule, start)
+        }
+
+        // two leap years are at most eight years apart
+        for year in start.year...(start.year + 8) {
+            if let date = makeDate(year, yearDay.month, yearDay.day), date >= start {
+                return date
+            }
+        }
+
+        return start
+    }
+
     private static func ruleOf(_ m: NetMatch) -> String? {
+        if m.has("yday") {
+            // a day that no year has ("31 february") is none; 2028 is a leap year
+            return makeDate(2028, monthOf(m), Int(m.group("yday")) ?? 0) == nil ? nil : "y:1"
+        }
+
+        if m.has("weekend") {
+            return m.has("other") ? "w:2:6" : "w:1:6"
+        }
+
+        if m.has("quarterly") {
+            return "m:3" + monthPart(m)
+        }
+
         if m.has("daily") {
             return "d:1"
         }
@@ -594,9 +646,9 @@ enum QuickAddParser {
         }
 
         if m.has("nunit") {
-            // "jeden zweiten Tag", "jede dritte Woche am Montag", "every other month"
+            // "jeden zweiten Tag", "jede dritte Woche am Montag", "every other month", "every 10th day"
             let w = m.group("nth").lowercased()
-            let n = w.hasPrefix("zw") || w == "other" || w == "second" ? 2 : w.hasPrefix("dr") || w == "third" ? 3 : 4
+            let n = leadingNumber(w) ?? (w.hasPrefix("zw") || w == "other" || w == "second" ? 2 : w.hasPrefix("dr") || w == "third" ? 3 : 4)
             let unit = m.group("nunit").lowercased()
             let first = unit.first ?? "t"
             let letter: Character = first == "t" || first == "d" ? "d" : first == "w" ? "w" : first == "m" ? "m" : "y"
@@ -614,8 +666,9 @@ enum QuickAddParser {
         if m.has("mord") {
             let dow = iso(weekday(m.group("modow")))
             let ord = ordinal(m.group("mord"))
-            // "jeden zweiten Montag" is every other week; "jeden zweiten Montag im Monat" the second one of the month
-            return ord == "2" && !m.has("inmonth") ? "w:2:\(dow)" : "m:1:\(ord)x\(dow)"
+            // "jeden zweiten Montag" and "jeden 2. Montag" are every other week; "jeden zweiten Montag im Monat" and "every 2nd monday" the second one of the month
+            let fortnight = ["zweiten", "second", "2."].contains(m.group("mord").lowercased())
+            return fortnight && !m.has("inmonth") ? "w:2:\(dow)" : "m:1:\(ord)x\(dow)"
         }
 
         if m.has("dows") {
@@ -646,7 +699,16 @@ enum QuickAddParser {
         return m.has("mord") ? ":\(ordinal(m.group("mord")))x\(iso(weekday(m.group("modow"))))" : ""
     }
 
+    // "2nd", "3." -> 2, 3; nil for a word
+    private static func leadingNumber(_ word: String) -> Int? {
+        Int(word.prefix { $0.isASCII && $0.isNumber })
+    }
+
     private static func ordinal(_ word: String) -> String {
+        if let number = leadingNumber(word) {
+            return String(number)
+        }
+
         switch word.lowercased() {
         case "ersten", "first": return "1"
         case "zweiten", "second": return "2"
