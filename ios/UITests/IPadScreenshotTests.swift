@@ -295,6 +295,32 @@ final class IPadScreenshotTests: IPadScreenshotCase {
         reachesTheBottom(app)
     }
 
+    /// All tasks from the search as a board with a column per project and as a calendar, upright too.
+    func test8AllTasks() throws {
+        let app = launchDemo("light")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(item(app, "sidebar.search").waitForExistence(timeout: 30))
+        item(app, "sidebar.search").tap()
+        let all = app.staticTexts.matching(NSPredicate(format: "label == 'Alle Aufgaben'")).firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        all.tap()
+        XCTAssertTrue(app.navigationBars["Alle Aufgaben"].waitForExistence(timeout: 5))
+        for (layout, id, name) in [("Kanban", "board", "ipad-40-all-board"), ("Kalender", "calendar", "ipad-41-all-calendar")] {
+            app.buttons["viewMenu"].firstMatch.tap()
+            let choice = app.buttons[layout].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "Ansicht offers \(layout)")
+            choice.tap()
+            XCTAssertTrue(item(app, id).waitForExistence(timeout: 5))
+            sleep(1)
+            keep(app, name)
+        }
+
+        XCUIDevice.shared.orientation = .portrait
+        sleep(1)
+        keep(app, "ipad-42-all-calendar-upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+    }
+
     /// A page pushed after the keyboard on the screen was up (`matPushedPage`): iPadOS laid it out as if the keyboard were still there. It shows only when the
     /// simulator has that keyboard, not in the first test after a start.
     private func reachesTheBottom(_ app: XCUIApplication) {

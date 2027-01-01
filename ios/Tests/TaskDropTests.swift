@@ -36,6 +36,12 @@ final class TaskDropTests: XCTestCase {
         return task
     }
 
+    func testAColumnOfAllTasksTakesATaskOfAnotherProject() {
+        let group = DropGroup(kind: .project("q"), members: ["x"])
+        XCTAssertEqual(ListDrop.plan(task("a", section: "s"), into: group, before: "x"), .intoProject("q"))
+        XCTAssertNil(ListDrop.plan(task("a", section: "s"), into: DropGroup(kind: .project("p"), members: ["a"]), before: nil), "its own project")
+    }
+
     func testWithinItsGroupADropIsTheOrderAndOnlyWithTheManualOrder() {
         let group = DropGroup(kind: .section(project: "p", section: "s"), members: ["a", "b", "c"], manual: true)
         XCTAssertEqual(ListDrop.plan(task("c", section: "s"), into: group, before: "a"), .reorder(["c", "a", "b"]))

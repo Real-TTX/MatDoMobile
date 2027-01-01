@@ -618,6 +618,15 @@ final class ScreenshotTests: XCTestCase {
         if suffix.isEmpty {
             let today = app.descendants(matching: .any).matching(identifier: "calendarDay").matching(NSPredicate(format: "selected == true")).firstMatch
             XCTAssertTrue(today.waitForExistence(timeout: 5), "today is chosen")
+            XCTAssertGreaterThan(today.frame.width, 36, "the whole day takes a tap, not only its number")
+            // beside the number of another day: that day is chosen
+            let other = app.descendants(matching: .any).matching(identifier: "calendarDay").matching(NSPredicate(format: "selected == false")).element(boundBy: 9)
+            let label = other.label
+            other.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "calendarDay").matching(NSPredicate(format: "selected == true AND label == %@", label)).firstMatch
+                .waitForExistence(timeout: 5), "a tap at the edge of a day chooses it")
+            app.buttons["calendarToday"].firstMatch.tap()
+            XCTAssertTrue(today.waitForExistence(timeout: 5))
             today.tap()
             XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5), "a tap on the chosen day opens the quick add")
             sleep(1)
@@ -633,6 +642,68 @@ final class ScreenshotTests: XCTestCase {
         // back to the list (the demo is seeded anew at every start anyway)
         menu.tap()
         app.buttons["Liste"].firstMatch.tap()
+    }
+
+    /// All tasks (the first filter of Projekte) as a board with a column per project and as a calendar; the choice stays with this iPhone.
+    func test16AllTasks() throws {
+        try allTasksTour(appearance: "light", suffix: "")
+    }
+
+    func test17AllTasksDark() throws {
+        try allTasksTour(appearance: "dark", suffix: "-dark")
+    }
+
+    private func allTasksTour(appearance: String, suffix: String) throws {
+        let app = launch(appearance: appearance, show: "demo-cloud")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "task").firstMatch.waitForExistence(timeout: 30))
+        app.tabBars.buttons.element(boundBy: 3).tap()
+        let all = app.staticTexts["Alle Aufgaben"].firstMatch
+        XCTAssertTrue(app.staticTexts["Haus und Garten"].firstMatch.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !all.exists || !all.isHittable { app.swipeUp() }
+        sleep(1)
+        shot(app, "31-projects-filters\(suffix)")
+        all.tap()
+        let menu = app.buttons["viewMenu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        func choose(_ layout: String) {
+            menu.tap()
+            let choice = app.buttons[layout].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "Ansicht offers \(layout)")
+            choice.tap()
+        }
+        if !app.descendants(matching: .any).matching(identifier: "task").firstMatch.waitForExistence(timeout: 3) {
+            choose("Liste")
+        }
+        sleep(1)
+        shot(app, "32-all-list\(suffix)")
+
+        choose("Kanban")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "board").firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Eingang"].firstMatch.waitForExistence(timeout: 5), "the first column is the inbox")
+        XCTAssertFalse(app.buttons["boardAddColumn"].exists, "a column is a project, none is added here")
+        sleep(1)
+        shot(app, "33-all-board\(suffix)")
+        if suffix.isEmpty {
+            app.swipeLeft()
+            sleep(1)
+            shot(app, "33b-all-board-next")
+        }
+
+        // in again: the choice stayed
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        all.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "board").firstMatch.waitForExistence(timeout: 5), "the board stays chosen")
+
+        choose("Kalender")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "calendar").firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot(app, "34-all-calendar\(suffix)")
+        app.buttons["Woche"].firstMatch.tap()
+        sleep(1)
+        shot(app, "35-all-calendar-week\(suffix)")
+        app.buttons["Monat"].firstMatch.tap()
+        choose("Liste")
     }
 
     func test14BoardTop() throws {

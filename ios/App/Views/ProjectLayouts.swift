@@ -61,20 +61,57 @@ struct PageStatus: View {
 /// sub-tasks counted). A card dragged (a long press, then move) onto another card goes before it, onto a column to its end: another column = another
 /// section (`ListStore.update` with `sectionId`, sub-tasks along; a sub-task becomes a task of its own), then the order of that column
 /// (`ListStore.reorder`, with the manual order). The long-press menu and VoiceOver's actions move a card to the column left or right as well.
+///
+/// Of a filter (`filter`, "All tasks") a column is a project: the inbox and every project with a task that matches; a card moved into another one goes to
+/// that project, its place there is the sort's.
 struct ProjectBoardView: View {
     let store: ListStore
-    let projectID: String
+    /// The project, or nil: the tasks of `filter`.
+    var projectID: String?
+    var filter: TaskFilter?
     let options: ViewOptions
-    let addSection: () -> Void
-    let renameSection: (DoSection) -> Void
-    let deleteSection: (DoSection) -> Void
+    var addSection: () -> Void = {}
+    var renameSection: (DoSection) -> Void = { _ in }
+    var deleteSection: (DoSection) -> Void = { _ in }
+    @Environment(\.today) private var today
     @Environment(\.quickAdd) private var quickAdd
 
     struct Column: Identifiable {
-        let section: DoSection?
+        let projectID: String
+        /// Of the board of a filter: the project the column is.
+        var project: DoProject?
+        var section: DoSection?
         let tasks: [DoTask]
 
-        var id: String { section?.id ?? "" }
+        var id: String { project?.id ?? section?.id ?? "" }
+
+        var name: String {
+            guard let project else { return section?.name ?? String(localized: "Without a section") }
+            return project.isInbox ? String(localized: "Inbox") : project.name
+        }
+    }
+
+    private var columns: [Column] {
+        guard let projectID else {
+            return filter.map { Self.columns(of: $0, in: store, options: options, today: today) } ?? []
+        }
+
+        let sections = store.data.projects[projectID]?.sections ?? []
+        let top = store.index.byProject[projectID] ?? []
+        let loose = top.filter { task in task.sectionId == nil || !sections.contains { $0.id == task.sectionId } }
+        return [Column(projectID: projectID, tasks: options.sorted(loose))]
+            + sections.map { section in Column(projectID: projectID, section: section, tasks: options.sorted(top.filter { $0.sectionId == section.id })) }
+    }
+
+    /// A column per project with a card, in the order of the projects; the inbox always while nothing is filtered.
+    static func columns(of filter: TaskFilter, in store: ListStore, options: ViewOptions, today: LocalDate) -> [Column] {
+        let inbox = store.data.inbox?.id ?? ""
+        let cards = Dictionary(grouping: filter.cards(in: store, today: today)) { $0.projectId ?? inbox }
+        return (store.index.projects + store.index.archived).compactMap { project in
+            let tasks = cards[project.id] ?? []
+            guard !tasks.isEmpty || project.isInbox && !filter.isActive else { return nil }
+            return Column(projectID: project.id, project: project, tasks: options.sorted(tasks))
+        }
     }
 
     var body: some View {
@@ -92,44 +129,53 @@ struct ProjectBoardView: View {
 
     @ViewBuilder
     private var board: some View {
-        let project = store.data.projects[projectID]
-        let sections = project?.sections ?? []
-        let top = store.index.byProject[projectID] ?? []
-        let columns = [Column(section: nil, tasks: options.sorted(top.filter { task in task.sectionId == nil || !sections.contains { $0.id == task.sectionId } }))]
-            + sections.map { section in Column(section: section, tasks: options.sorted(top.filter { $0.sectionId == section.id })) }
+        let columns = columns
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(columns) { column in
                     columnView(column, columns: columns)
                 }
 
-                Button {
-                    addSection()
-                } label: {
-                    Label("Add column", systemImage: "plus")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                        .background(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                if projectID != nil {
+                    Button {
+                        addSection()
+                    } label: {
+                        Label("Add column", systemImage: "plus")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(MatTheme.doRedText)
+                    .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.6, 240) }
+                    .accessibilityIdentifier("boardAddColumn")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(MatTheme.doRedText)
-                .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.6, 240) }
-                .accessibilityIdentifier("boardAddColumn")
             }
             .scrollTargetLayout()
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
         .scrollTargetBehavior(.viewAligned)
+        .overlay {
+            if columns.isEmpty && !store.isLoading {
+                ContentUnavailableView(String(localized: "No tasks"), systemImage: "checkmark.circle")
+            }
+        }
         .accessibilityIdentifier("board")
     }
 
     private func columnView(_ column: Column, columns: [Column]) -> some View {
-        let name = column.section?.name ?? String(localized: "Without a section")
+        let name = column.name
         let key = group(column).key
         let targeted = TaskDrag.shared.isTargeted(key)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
+                if let project = column.project {
+                    Circle()
+                        .fill(Color(hexText: project.color))
+                        .frame(width: 9, height: 9)
+                        .accessibilityHidden(true)
+                }
                 Text(name)
                     .font(.headline)
                 Text("\(column.tasks.count)")
@@ -162,7 +208,7 @@ struct ProjectBoardView: View {
                             .modifier(TaskDragSource(store: store, task: task, enabled: store.canEdit(task.id)))
                             .overlay(alignment: .top) {
                                 // where it lands (the manual order)
-                                if options.sort == .manual && TaskDrag.shared.isTargeted(key, spot: task.id) {
+                                if group(column).manual && TaskDrag.shared.isTargeted(key, spot: task.id) {
                                     DropLook.line
                                         .offset(y: -5.5)
                                 }
@@ -175,7 +221,7 @@ struct ProjectBoardView: View {
                     }
 
                     Button {
-                        quickAdd(QuickDefaults(projectId: projectID, sectionId: column.section?.id))
+                        quickAdd(QuickDefaults(projectId: column.projectID, sectionId: column.section?.id))
                     } label: {
                         Label("Add a task", systemImage: "plus")
                             .font(.subheadline)
@@ -216,14 +262,14 @@ struct ProjectBoardView: View {
         var out: [BoardCard.Move] = []
         if index > 0 {
             let left = columns[index - 1]
-            out.append(BoardCard.Move(title: String(localized: "To \(left.section?.name ?? String(localized: "Without a section"))"), icon: "arrow.left") {
+            out.append(BoardCard.Move(title: String(localized: "To \(left.name)"), icon: "arrow.left") {
                 _ = drop([task.id], into: left, before: nil)
             })
         }
 
         if index < columns.count - 1 {
             let right = columns[index + 1]
-            out.append(BoardCard.Move(title: String(localized: "To \(right.section?.name ?? String(localized: "Without a section"))"), icon: "arrow.right") {
+            out.append(BoardCard.Move(title: String(localized: "To \(right.name)"), icon: "arrow.right") {
                 _ = drop([task.id], into: right, before: nil)
             })
         }
@@ -231,9 +277,13 @@ struct ProjectBoardView: View {
         return out
     }
 
-    /// A column as the group of a drop: its section, its cards, the manual order.
+    /// A column as the group of a drop: its section, its cards, the manual order – or its project.
     func group(_ column: Column) -> DropGroup {
-        DropGroup(kind: .section(project: projectID, section: column.section?.id), members: column.tasks.map(\.id), manual: options.sort == .manual)
+        if column.project != nil {
+            return DropGroup(kind: .project(column.projectID), members: column.tasks.map(\.id))
+        }
+
+        return DropGroup(kind: .section(project: column.projectID, section: column.section?.id), members: column.tasks.map(\.id), manual: options.sort == .manual)
     }
 
     /// A card put down: the section when it changes (with its sub-tasks; a sub-task leaves its parent), then the order of the column (`ListDrop`); a
@@ -314,9 +364,12 @@ struct BoardCard: View {
 /// the later dates of a repeating task dimmed with the repeat symbol (shown, not moved); the tasks without a date in a strip under it. A task dragged
 /// (a long press, then move) onto a day gets that day and keeps its time and repetition (`Schedule.moved`: a repeating task moves only this date),
 /// onto the strip it loses its date. Month or week is this iPhone's choice (`calendar.week`).
+/// Of a filter (`filter`, "All tasks"): the tasks of every project that match, each with its project.
 struct ProjectCalendarView: View {
     let store: ListStore
-    let projectID: String
+    /// The project, or nil: the tasks of `filter`.
+    var projectID: String?
+    var filter: TaskFilter?
     @Environment(\.quickAdd) private var quickAdd
     @AppStorage("calendar.week") private var week = false
     /// A wide screen: the month with the titles of the tasks in its days, the chosen day beside it.
@@ -352,9 +405,9 @@ struct ProjectCalendarView: View {
     private var month: MonthLayout { MonthLayout(wide: wide, width: width) }
 
     var body: some View {
-        let tasks = projectTasks
+        let tasks = shownTasks
         let days = ProjectCalendar.days(mode, anchor: anchor, today: today, tasks: tasks)
-        let undated = (store.index.byProject[projectID] ?? []).filter { $0.dueDate == nil }
+        let undated = undatedTasks
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 PageStatus(store: store)
@@ -396,9 +449,18 @@ struct ProjectCalendarView: View {
         }
     }
 
-    /// Every open task of the project, sub-tasks too.
-    private var projectTasks: [DoTask] {
-        store.data.tasks.values.filter { $0.projectId == projectID && !$0.isCompleted }
+    /// Every open task of the project (or of the filter), sub-tasks too.
+    private var shownTasks: [DoTask] {
+        if let filter {
+            return store.index.open.filter { filter.matches($0, store: store, today: today) }
+        }
+
+        return store.data.tasks.values.filter { $0.projectId == projectID && !$0.isCompleted }
+    }
+
+    private var undatedTasks: [DoTask] {
+        let tasks = filter?.cards(in: store, today: today) ?? projectID.flatMap { store.index.byProject[$0] } ?? []
+        return tasks.filter { $0.dueDate == nil }
     }
 
     private func header(days: [CalendarDay]) -> some View {
@@ -430,7 +492,8 @@ struct ProjectCalendarView: View {
     }
 
     private func period(_ title: String, _ from: LocalDate) -> some View {
-        HStack(spacing: 6) {
+        // the number of the week under it: beside a week of two months it pushed the buttons into a row of their own
+        VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(.title3.weight(.semibold))
                 .accessibilityIdentifier("calendarTitle")
@@ -541,6 +604,8 @@ struct ProjectCalendarView: View {
             }
             .frame(maxWidth: .infinity, minHeight: hasTitles ? 96 : 48, alignment: .top)
             .background(RoundedRectangle(cornerRadius: 10).fill(highlight(day.date.iso, chosen: chosen)))
+            // the whole day takes the tap, not only its number: a clear ground takes none
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
@@ -570,7 +635,7 @@ struct ProjectCalendarView: View {
             }
 
             ForEach(day.items) { item in
-                CalendarTaskRow(store: store, item: item)
+                CalendarTaskRow(store: store, item: item, showsProject: projectID == nil)
             }
         }
         .accessibilityIdentifier("calendarDayList")
@@ -596,7 +661,7 @@ struct ProjectCalendarView: View {
             }
 
             ForEach(day.items) { item in
-                CalendarTaskRow(store: store, item: item)
+                CalendarTaskRow(store: store, item: item, showsProject: projectID == nil)
             }
         }
         .padding(12)
@@ -644,7 +709,8 @@ struct ProjectCalendarView: View {
             }
 
             ForEach(tasks) { task in
-                CalendarTaskRow(store: store, item: CalendarItem(task: task, date: today, occurrence: false), showsTime: false)
+                CalendarTaskRow(store: store, item: CalendarItem(task: task, date: today, occurrence: false), showsTime: false,
+                                showsProject: projectID == nil)
             }
         }
         .padding(12)
@@ -676,7 +742,7 @@ struct ProjectCalendarView: View {
 
     private func canDrop(_ id: String, on day: LocalDate?) -> Bool {
         guard let task = store.task(id), store.canEdit(id), !task.isCompleted else { return false }
-        return task.projectId == projectID && task.dueDate != day
+        return (projectID == nil || task.projectId == projectID) && task.dueDate != day
     }
 
     /// A task onto a day: that day, its time and repetition stay (only this date); onto the strip: no date (time and repetition go too).
@@ -702,6 +768,8 @@ struct CalendarTaskRow: View {
     let store: ListStore
     let item: CalendarItem
     var showsTime = true
+    /// The calendar of a filter: which project it is of.
+    var showsProject = false
     @State private var check = TaskCheck()
 
     var body: some View {
@@ -721,9 +789,22 @@ struct CalendarTaskRow: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text(task.content)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.content)
+                    .lineLimit(2)
+                if showsProject, let project = store.index.projectsByID[task.projectId ?? ""] {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(Color(hexText: project.color))
+                            .frame(width: 7, height: 7)
+                        Text(project.isInbox ? String(localized: "Inbox") : project.name)
+                            .lineLimit(1)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
