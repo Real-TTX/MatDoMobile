@@ -85,6 +85,34 @@ final class ParityMatDoTests: XCTestCase {
         XCTAssertEqual(matdo.data.projects[made.id]?.isArchived, true)
     }
 
+    /// The board of all tasks: a column per project with a task, the inbox always; a sub-task is no card of its own; a card moved goes to that project.
+    func testTheBoardOfAllTasksHasAColumnPerProject() async throws {
+        let parent = matdo.addTask("Angebot", project: "2")
+        let child = matdo.addTask("Preise", project: "2")
+        let store = store()
+        await store.sync()
+        store.update(child, ["parentId": .string(parent)])
+        let today = LocalDate(2026, 10, 19)!
+        let options = ViewOptions(sort: .name)
+        let all = try XCTUnwrap(TaskFilter.presets.first)
+        XCTAssertEqual(all.id, "all")
+        let inbox = try XCTUnwrap(store.data.inbox?.id)
+        let columns = ProjectBoardView.columns(of: all, in: store, options: options, today: today)
+        XCTAssertEqual(columns.first?.projectID, inbox, "the inbox is there without a task, too")
+        let work = try XCTUnwrap(columns.first { $0.projectID == "2" })
+        XCTAssertTrue(work.tasks.contains { $0.id == parent })
+        XCTAssertFalse(work.tasks.contains { $0.id == child }, "a sub-task is no card of its own")
+        XCTAssertTrue(columns.dropFirst().allSatisfy { !$0.tasks.isEmpty }, "no empty project")
+
+        // with a filter every task that matches, only its projects
+        let found = ProjectBoardView.columns(of: TaskFilter(id: "x", title: "", icon: "", text: "Preise"), in: store, options: options, today: today)
+        XCTAssertEqual(found.map(\.projectID), ["2"])
+        XCTAssertEqual(found.first?.tasks.map(\.id), [child])
+
+        XCTAssertTrue(ListDrop.take(parent, into: DropGroup(kind: .project(inbox)), before: nil, in: store))
+        XCTAssertEqual(store.task(parent)?.projectId, inbox)
+    }
+
     func testAssignedToMeFindsTheTasksOfThePerson() async throws {
         let mine = matdo.addTask("Meins", project: "2")
         let bens = matdo.addTask("Bens", project: "2")
@@ -94,7 +122,7 @@ final class ParityMatDoTests: XCTestCase {
         store.update(bens, ["assigneeId": "5", "assigneeName": "Ben"])
         store.updateProject("2", ["teamId": "7", "teamName": "WG"])
         await store.sync()
-        XCTAssertEqual(TaskFilter.presets(for: store).first?.id, "mine")
+        XCTAssertEqual(TaskFilter.presets(for: store).prefix(2).map(\.id), ["all", "mine"])
         let today = LocalDate(2026, 10, 19)!
         let me = TaskFilter(id: "x", title: "", icon: "", assigned: .me)
         let others = TaskFilter(id: "y", title: "", icon: "", assigned: .others)

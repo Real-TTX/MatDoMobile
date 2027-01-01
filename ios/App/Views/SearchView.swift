@@ -50,6 +50,7 @@ struct TaskFilter: Identifiable, Hashable {
     }
 
     static let presets: [TaskFilter] = [
+        TaskFilter(id: "all", title: String(localized: "All tasks"), icon: "tray.full"),
         TaskFilter(id: "p1", title: String(localized: "Priority 1"), icon: "flag.fill", priority: 1),
         TaskFilter(id: "overdue", title: String(localized: "Overdue"), icon: "exclamationmark.circle", due: .overdue),
         TaskFilter(id: "week", title: String(localized: "Next 7 days"), icon: "calendar.badge.clock", due: .week),
@@ -57,12 +58,12 @@ struct TaskFilter: Identifiable, Hashable {
         TaskFilter(id: "deadline", title: String(localized: "With a deadline"), icon: "flag.checkered", due: .deadline),
     ]
 
-    /// The presets of a list; a MatDo list with team projects also "Assigned to me".
+    /// The presets of a list, first all its tasks; a MatDo list with team projects also "Assigned to me".
     @MainActor
     static func presets(for store: ListStore) -> [TaskFilter] {
         var list = presets
         if store.hasTeamProjects {
-            list.insert(TaskFilter(id: "mine", title: String(localized: "Assigned to me"), icon: "person.crop.circle.badge.checkmark", assigned: .me), at: 0)
+            list.insert(TaskFilter(id: "mine", title: String(localized: "Assigned to me"), icon: "person.crop.circle.badge.checkmark", assigned: .me), at: 1)
         }
 
         return list
@@ -74,6 +75,17 @@ struct TaskFilter: Identifiable, Hashable {
         out.labelID = labelID.map(current)
         out.projectID = projectID.map(current)
         return out
+    }
+
+    /// What a board and a calendar show: every task that matches; with nothing filtered the tasks of their own – a sub-task belongs to the card of its task.
+    @MainActor
+    func cards(in store: ListStore, today: LocalDate) -> [DoTask] {
+        guard !isActive else {
+            return store.index.open.filter { matches($0, store: store, today: today) }
+        }
+
+        let children = Set(store.index.children.values.joined().map(\.id))
+        return store.index.open.filter { !children.contains($0.id) }
     }
 
     @MainActor
@@ -311,24 +323,45 @@ struct Chip: View {
     }
 }
 
-/// The tasks of a preset filter.
+/// The tasks of a preset filter – as a list, a board with a column per project or a calendar: the choice of this iPhone (a project keeps its own layout).
 struct FilterResultView: View {
     @Environment(\.today) private var today
     let store: ListStore
     let filter: TaskFilter
     @AppStorage private var view: ViewOptions
+    @AppStorage private var layout: ProjectLayout
+    @WideLayout private var wide
     static let standard = ViewOptions(sort: .due)
 
     init(store: ListStore, filter: TaskFilter) {
         self.store = store
         self.filter = filter
         _view = AppStorage(wrappedValue: Self.standard, "view.filter.\(store.connection.id).\(filter.id)")
+        _layout = AppStorage(wrappedValue: .list, "view.layout.\(store.connection.id).\(filter.id)")
     }
 
     var body: some View {
+        Group {
+            switch layout {
+            case .board:
+                ProjectBoardView(store: store, filter: filter, options: view)
+                    .layoutPage(store: store, title: filter.title, defaults: QuickDefaults(), view: $view, standard: Self.standard, layout: $layout)
+            case .calendar:
+                ProjectCalendarView(store: store, filter: filter)
+                    .layoutPage(store: store, title: filter.title, defaults: QuickDefaults(), view: $view, standard: Self.standard, layout: $layout)
+            case .list:
+                list
+            }
+        }
+        // the title in the bar above a board (see `ProjectTasksView`)
+        .navigationBarTitleDisplayMode(wide || layout == .board ? .inline : .large)
+    }
+
+    private var list: some View {
         let tasks = view.sorted(store.index.open.filter { filter.matches($0, store: store, today: today) })
-        TaskListPage(store: store, title: filter.title, defaults: QuickDefaults(), isEmpty: tasks.isEmpty && !view.showCompleted,
-                     emptyTitle: String(localized: "No tasks"), offersTask: false, view: $view, standardView: Self.standard) {
+        return TaskListPage(store: store, title: filter.title, defaults: QuickDefaults(), isEmpty: tasks.isEmpty && !view.showCompleted,
+                     emptyTitle: String(localized: "No tasks"), offersTask: false, view: $view, standardView: Self.standard,
+                     layout: $layout) {
             Section {
                 ForEach(tasks) { TaskRow(store: store, task: $0) }
             }

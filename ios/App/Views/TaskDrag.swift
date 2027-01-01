@@ -333,6 +333,8 @@ struct DropGroup: Equatable {
     enum Kind: Equatable {
         case section(project: String, section: String?)
         case day(LocalDate)
+        /// A column of the board of all tasks: a project, its order is the sort's.
+        case project(String)
     }
 
     let kind: Kind
@@ -345,6 +347,7 @@ struct DropGroup: Equatable {
         switch kind {
         case .section(let project, let section): return "group.\(project).\(section ?? "-")"
         case .day(let day): return "group.day.\(day.iso)"
+        case .project(let project): return "group.project.\(project)"
         }
     }
 }
@@ -359,6 +362,8 @@ enum ListDrop {
         case reorder([String])
         /// That day; its time and repetition stay (`Schedule.moved`: a repeating task moves only this date).
         case onDay(LocalDate)
+        /// Into that project (without a section; a sub-task leaves its parent, its own sub-tasks go along).
+        case intoProject(String)
     }
 
     /// nil: the drop would change nothing (or is not allowed) – the group is not lit and takes no drop.
@@ -382,6 +387,8 @@ enum ListDrop {
             return order.map { .reorder($0) }
         case .day(let day):
             return task.dueDate == day ? nil : .onDay(day)
+        case .project(let project):
+            return task.projectId == project || group.members.contains(task.id) ? nil : .intoProject(project)
         }
     }
 
@@ -405,6 +412,8 @@ enum ListDrop {
             store.reorder(order)
         case .onDay(let day):
             store.schedule(id, Schedule.moved(task, to: day))
+        case .intoProject(let project):
+            store.update(id, ["projectId": .string(project), "sectionId": .null, "parentId": .null])
         }
 
         UIImpactFeedbackGenerator(style: .light).impactOccurred()

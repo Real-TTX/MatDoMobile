@@ -117,14 +117,14 @@ final class ProjectLayoutStoreTests: XCTestCase {
         let hecke = try XCTUnwrap(store.quickAdd("Hecke", defaults: QuickDefaults(projectId: id, sectionId: sections[1].id)))
         let board = ProjectBoardView(store: store, projectID: id, options: ViewOptions(sort: .manual), addSection: {}, renameSection: { _ in }, deleteSection: { _ in })
 
-        let target = ProjectBoardView.Column(section: sections[1], tasks: [store.data.tasks[hecke]!])
+        let target = ProjectBoardView.Column(projectID: id, section: sections[1], tasks: [store.data.tasks[hecke]!])
         XCTAssertTrue(board.drop([beet], into: target, before: store.data.tasks[hecke]))
         XCTAssertEqual(store.data.tasks[beet]?.sectionId, sections[1].id)
         XCTAssertEqual(store.data.tasks[holz]?.sectionId, sections[1].id, "the sub-task goes along")
         XCTAssertLessThan(store.data.tasks[beet]!.sortOrder, store.data.tasks[hecke]!.sortOrder, "dropped onto Hecke: before it")
 
         // a sub-task dropped on its own is a card of its own, in the column without a section
-        XCTAssertTrue(board.drop([holz], into: ProjectBoardView.Column(section: nil, tasks: []), before: nil))
+        XCTAssertTrue(board.drop([holz], into: ProjectBoardView.Column(projectID: id, section: nil, tasks: []), before: nil))
         XCTAssertNil(store.data.tasks[holz]?.sectionId)
         XCTAssertNil(store.data.tasks[holz]?.parentId)
         XCTAssertFalse(board.drop(["gibt-es-nicht"], into: target, before: nil))
