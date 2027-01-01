@@ -1,7 +1,7 @@
 // The texts of MatDo in the App Store, as they stand in App Store Connect (docs/RELEASE.md › The App Store). `node store/texts.mjs` checks them against Apple's
 // limits. A change is made here first. Nothing in here promises what the app does not do; the account for App Review is on the demo server only, never in here.
 export const common = {
-  bundle: 'info.schmoldt.matdo', copyright: '2026 Matthias Schmoldt', categories: ['PRODUCTIVITY', 'BUSINESS'], colors: ['#e0584e', '#d03d33', '#6d1a14'],
+  bundle: 'info.schmoldt.matdo', version: '1.0.1', copyright: '2026 Matthias Schmoldt', categories: ['PRODUCTIVITY', 'BUSINESS'], colors: ['#e0584e', '#d03d33', '#6d1a14'],
   urls: { support: 'https://matthix.de/app-support#matdo', privacy: 'https://matthix.de/datenschutz#matdo' },
   reviewNotes: `MatDo is a to-do list. It works without any account: tap "Start on this iPhone" on the first page and add a task. Everything below is optional.
 
@@ -35,6 +35,10 @@ export const texts = {
   de: {
     name: 'MatDo',
     subtitle: 'Aufgaben einfach aufschreiben',
+    whatsNew: `• Alle Aufgaben zusammen als Kanban-Tafel oder Kalender: unter „Filter“ auf „Alle Aufgaben“ tippen
+• Mehr Wiederholungen in einer Zeile: „jeden dritten Monat“, „jedes Quartal“, „jeden 2. Montag im Monat“, „jeden 27. Januar“
+• Kurze Tage genügen: „Zahnarzt fr 19 Uhr“, „Müll mor 18 Uhr“
+• Im Kalender auf einen Tag tippen und dort eine Aufgabe anlegen`,
     promotional: 'Eine Zeile tippen, fertig: MatDo erkennt Tag, Uhrzeit, Wiederholung und Projekt. Ohne Konto auf deinem iPhone, oder gemeinsam auf deinem eigenen Server.',
     keywords: 'ToDo,Liste,Erinnerung,Planer,Projekte,Kanban,Kalender,Einkaufsliste,Team,Haushalt,Termine,Putzplan',
     description: `MatDo ist eine Aufgabenliste, die dich versteht: „Mama anrufen morgen 18 Uhr p2“ eintippen, und Tag, Uhrzeit und Wichtigkeit stehen da.
@@ -84,6 +88,10 @@ Einen eigenen Server aufsetzen: github.com/Real-TTX/MatDo`,
     urls: { support: 'https://matthix.de/app-support-en#matdo', privacy: 'https://matthix.de/app-privacy#matdo' }, // (instead of the German pages above)
     name: 'MatDo',
     subtitle: 'Just write your tasks down',
+    whatsNew: `• All tasks together as a Kanban board or a calendar: tap “All tasks” under “Filters”
+• More repeats in one line: “every 3 months”, “every quarter”, “every 2nd monday”, “every jan 27”
+• Short days are enough: “report fri 7pm”
+• Tap a day of the calendar to add a task there`,
     promotional: 'Type one line and you are done: MatDo reads the day, the time, the repetition and the project. On your iPhone without an account, or shared on your own server.',
     keywords: 'todo,list,reminder,planner,projects,kanban,calendar,shopping list,team,chores,schedule,organizer',
     description: `MatDo is a to-do list that understands you: type “Call Mum tomorrow 6 pm p2”, and the day, the time and the priority are set.
@@ -131,7 +139,7 @@ Set up a server of your own: github.com/Real-TTX/MatDo`,
   },
 };
 
-const limits = { name: 30, subtitle: 30, promotional: 170, keywords: 100, description: 4000 };
+const limits = { name: 30, subtitle: 30, whatsNew: 4000, promotional: 170, keywords: 100, description: 4000 };
 
 export function check() {
   const problems = [];
