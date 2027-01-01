@@ -55,6 +55,7 @@
 "No date" = "Kein Datum";
 "Priority" = "Priorität";
 "Priority 1" = "Priorität 1";
+"All tasks" = "Alle Aufgaben";
 "Priority %lld" = "Priorität %lld";
 
 /* Projekte, Abschnitte, Labels */
