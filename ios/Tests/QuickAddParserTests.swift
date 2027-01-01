@@ -234,6 +234,17 @@ final class QuickAddParserTests: XCTestCase {
             ("Müll rausbringen every! month", "m:1;c", 2026, 10, 19),
             ("Müll rausbringen every! weekday", "wd;c", 2026, 10, 19),
             ("Müll rausbringen jede! Woche", "w:1;c", 2026, 10, 19),
+            ("Müll rausbringen jede 3 Monate", "m:3", 2026, 10, 19),
+            ("Müll rausbringen jedes 3 Monate", "m:3", 2026, 10, 19),
+            ("Müll rausbringen jeden 3 Monate", "m:3", 2026, 10, 19),
+            ("Müll rausbringen jede! 3 Monate", "m:3;c", 2026, 10, 19),
+            ("Müll rausbringen jede 2 Wochen am Montag", "w:2:1", 2026, 10, 19),
+            ("Müll rausbringen jeden 10 Tage", "d:10", 2026, 10, 19),
+            ("Müll rausbringen jedes Quartal", "m:3", 2026, 10, 19),
+            ("Müll rausbringen jedes Vierteljahr", "m:3", 2026, 10, 19),
+            ("Müll rausbringen vierteljährlich", "m:3", 2026, 10, 19),
+            ("Müll rausbringen jedes Monat", "m:1", 2026, 10, 19),
+            ("Müll rausbringen jede 3 Monate am 20.", "m:3:20", 2026, 10, 20),
         ]
         for (text, rule, y, m, day) in cases {
             let r = p(text)
