@@ -66,7 +66,7 @@ MatCloud app id `do` (the cloud data of the task family, shared with MatDo Deskt
   **`Tests/DomainFixtureTests.swift` holds the port to it**: every case of MatDo.Domain's shared fixtures (`quickadd.json`, `recurrence.json` – the Swift
   package `MatDoFixtures` of MatDo's `Package.swift`, `project.yml` takes it by the commit of the tag `MatDo.Domain/v<version>`) must give the C# answer.
   A change of the parser is made in MatDo.Domain first (new fixtures, new version), then here, then the commit in `project.yml` is raised (1.5, 29.12.2026: days in short,
-  "mo", "Di.", "mor" – a list on a server reads them once that server has MatDo.Domain 1.5; 1.6, 01.01.2027: "every 3rd friday", "jeden 27. Januar", "every quarter", "every weekend"). The patterns are MatDo's, written as .NET patterns: `NetRegex` gives the groups that
+  "mo", "Di.", "mor" – a list on a server reads them once that server has MatDo.Domain 1.5; 1.6, 01.01.2027: "every 3rd friday", "jeden 27. Januar", "every quarter", "every weekend"; 1.6.1: "jede 3 Monate", "jedes Monat", "vierteljährlich"). The patterns are MatDo's, written as .NET patterns: `NetRegex` gives the groups that
   share a name in .NET (`bang`, `wdows`, `mday` …) names of their own for ICU and reads them back as one; positions are UTF-16 offsets as in C#. A pattern with
   a person's keywords goes through `NetRegex(checked:)`: one that does not compile is left out (the keyword is synced – a crash would come back with every letter).
   `Tests/QuickAddParserTests.swift` carries MatDo's `QuickAddParserTests` and `RecurrenceTests` with the same expected results (Monday 19 Oct 2026, 10:00).

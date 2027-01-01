@@ -525,15 +525,16 @@ enum QuickAddParser {
     private static let monthDetail = #"\s+(?:am|an|on\s+the|on)\s+(?:(?<mord>"# + ordinals + #")\s+(?<modow>"# + ordinalDay + ")|" + noWeekdayNumber
         + #"(?<mday>\d{1,2})(?:\.|st|nd|rd|th)?|(?<mlast>letzten\s+tag|last\s+day))"#
 
-    // "jeden" / "every" with "!" counts from the check-off (as in Todoist: "every! 3 months")
+    // "jeden" / "every" with "!" counts from the check-off (as in Todoist: "every! 3 months"). Before a unit or a number any ending is read ("jedes Monat",
+    // "jede 3 Monate"): people write it that way, and Todoist takes it.
     private static let recurrenceRegex = NetRegex(
-        B + #"(?:(?<daily>täglich|taeglich|daily|(?:jeden|every)(?<bang>!)?\s+(?:tag|day))"#
+        B + #"(?:(?<daily>täglich|taeglich|daily|(?:jede[ns]?|every)(?<bang>!)?\s+(?:tag|day))"#
         + #"|(?<weekdays>werktags|(?:jeden|every)(?<bang>!)?\s+(?:werktag|weekday|workday))"#
-        + #"|(?<weekly>wöchentlich|woechentlich|weekly|(?:jede|every)(?<bang>!)?\s+(?:woche|week))(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + "))?"
-        + #"|(?<monthly>monatlich|monthly|(?:jeden|every)(?<bang>!)?\s+(?:monat|month))(?:"# + monthDetail + ")?"
+        + #"|(?<weekly>wöchentlich|woechentlich|weekly|(?:jede[ns]?|every)(?<bang>!)?\s+(?:woche|week))(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + "))?"
+        + #"|(?<monthly>monatlich|monthly|(?:jede[ns]?|every)(?<bang>!)?\s+(?:monat|month))(?:"# + monthDetail + ")?"
         // not "every quarter of an hour"
-        + #"|(?<quarterly>(?:jedes|every)(?<bang>!)?\s+(?:quartal|quarter))(?!\s+(?:of|hour|past|to)(?!\p{L}))(?:"# + monthDetail + ")?"
-        + #"|(?<yearly>jährlich|jaehrlich|yearly|annually|(?:jedes|every)(?<bang>!)?\s+(?:jahr|year))"#
+        + #"|(?<quarterly>vierteljährlich|vierteljaehrlich|quartalsweise|quarterly|(?:jede[ns]?|every)(?<bang>!)?\s+(?:quartal|vierteljahr|quarter))(?!\s+(?:of|hour|past|to)(?!\p{L}))(?:"# + monthDetail + ")?"
+        + #"|(?<yearly>jährlich|jaehrlich|yearly|annually|(?:jede[ns]?|every)(?<bang>!)?\s+(?:jahr|year))"#
         // a day of the year: "jeden 27. Januar", "every 27th of january", "every jan 27", "jeden 24.12."
         + #"|(?:jeden|every)(?<bang>!)?\s+(?:(?<yday>\d{1,2})(?:\.|st|nd|rd|th)?\s*(?:of\s+)?(?<ymon>"# + months + #")\.?|(?<ymon>"# + months
         + #")\.?\s+(?<yday>\d{1,2})(?:st|nd|rd|th)?(?![:.]\d|\s*(?:uhr|am|pm|o'clock)(?!\p{L}))|(?<yday>\d{1,2})\.(?<ymonth>\d{1,2})\.)"#
@@ -547,7 +548,7 @@ enum QuickAddParser {
         + #"|(?:jeden|every)(?<bang>!)?\s+(?<mord>"# + ordinals + #")\s+(?<modow>"# + ordinalDay + ")(?<inmonth>" + inTheMonth + ")?"
         + #"|(?:jeden|jede|every)(?<bang>!)?\s+(?:(?<other>anderen|other)\s+)?(?<dows>"# + dayList + ")"
         + "|(?<pdows>" + pluralList + ")"
-        + #"|(?:alle|every)(?<bang>!)?\s+"# + number + #"\s+(?<unit>tage?n?|wochen?|monate?n?|jahre?n?|days?|weeks?|months?|years?)(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + ")|" + monthDetail + ")?"
+        + #"|(?:alle|jede[ns]?|every)(?<bang>!)?\s+"# + number + #"\s+(?<unit>tage?n?|wochen?|monate?n?|jahre?n?|days?|weeks?|months?|years?)(?:\s+(?:(?:am|an|on)\s+)?(?<wdows>"# + dayList + ")|" + monthDetail + ")?"
         + #"|(?:jeden|every)(?<bang>!)?\s+"# + noWeekdayNumber + #"(?<mday>\d{1,2})(?:\.|st|nd|rd|th)?(?:\s+(?:des\s+monats|of\s+the\s+month))?"#
         + #")(?![\p{L}\p{N}_])"#)
 
@@ -1136,7 +1137,7 @@ enum QuickAddParser {
 
     // "in 10 Minuten" is a moment, "alle 2 Stunden" a repeat, "nach 30 Minuten" a part of the sentence
     private static let notLongBefore = NetRegex(
-        B + #"(?:in|innerhalb\s+von|binnen|alle|jede|jeder|jeden|every|each|vor|nach|within|after|before|ab|seit|since|bis|until|per|pro)\s+$"#)
+        B + #"(?:in|innerhalb\s+von|binnen|alle|jede[nrs]?|every|each|vor|nach|within|after|before|ab|seit|since|bis|until|per|pro)\s+$"#)
     private static let notLongAfter = NetRegex(
         #"^(?:-[\p{L}\p{N}]|\s+(?:vor|nach|vorher|nachher|danach|davor|später|spaeter|before|after|ago|earlier|later)"# + E + ")")
 
