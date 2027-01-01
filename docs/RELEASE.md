@@ -88,5 +88,5 @@ New pictures: in `DemoServers` `bash reset.sh matdo <de|en>`, `bash shoot.sh mat
   `https://matthix.de/app-privacy#matdo` and `https://matthix.de/app-support-en#matdo` (source: `matcms-websites/matthix`).
 - App Privacy: e-mail address, user ID, photos or videos and other user content – linked to the person, for the function of the app, no tracking. That is **MatCloud**: its server is the maker's
   own, so what a person syncs with it is collected. `ios/Resources/PrivacyInfo.xcprivacy` and the pages say the same; a change goes into all three.
-- The version of the build (`MARKETING_VERSION`) is the one in App Store Connect: 1.0 since 28.12.2026. Apple wants both to be the same.
+- The version of the build (`MARKETING_VERSION`) is the one in App Store Connect: 1.0 is in the store since the end of December 2026 (no more builds of it), 1.0.1 since 01.01.2027. Apple wants both to be the same.
 - The trader status of the EU (DSA) holds for the whole account, not for this app.

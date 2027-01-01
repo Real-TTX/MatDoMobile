@@ -191,6 +191,49 @@ final class QuickAddParserTests: XCTestCase {
             ("Müll rausbringen jährlich am 24.12.", "y:1", 2026, 12, 24),
             ("Müll rausbringen alle 2 Wochen ab 2.11.", "w:2", 2026, 11, 2),
             ("Müll rausbringen jeden Freitag ab 1.12.", "w:1:5", 2026, 12, 4),
+            ("Müll rausbringen every 1st monday", "m:1:1x1", 2026, 11, 2),
+            ("Müll rausbringen every 3rd friday", "m:1:3x5", 2026, 11, 20),
+            ("Müll rausbringen every 2nd monday", "m:1:2x1", 2026, 11, 9),
+            ("Müll rausbringen every 4th tuesday of the month", "m:1:4x2", 2026, 10, 27),
+            ("Müll rausbringen every 3rd fri", "m:1:3x5", 2026, 11, 20),
+            ("Müll rausbringen every last sat", "m:1:Lx6", 2026, 10, 31),
+            ("Müll rausbringen every! 1st monday", "m:1:1x1;c", 2026, 11, 2),
+            ("Müll rausbringen jeden 1. Montag", "m:1:1x1", 2026, 11, 2),
+            ("Müll rausbringen jeden 3. Freitag", "m:1:3x5", 2026, 11, 20),
+            ("Müll rausbringen jeden 3. Fr", "m:1:3x5", 2026, 11, 20),
+            ("Müll rausbringen jeden 1. Do", "m:1:1x4", 2026, 11, 5),
+            ("Müll rausbringen jeden 1. so im monat", "m:1:1x7", 2026, 11, 1),
+            ("Müll rausbringen jeden 2. Montag", "w:2:1", 2026, 10, 19),
+            ("Müll rausbringen jeden 2. Montag im Monat", "m:1:2x1", 2026, 11, 9),
+            ("Müll rausbringen jeden Monat am 1. Montag", "m:1:1x1", 2026, 11, 2),
+            ("Müll rausbringen every month on the 3rd friday", "m:1:3x5", 2026, 11, 20),
+            ("Müll rausbringen alle 2 Monate am 2. Dienstag", "m:2:2x2", 2026, 11, 10),
+            ("Müll rausbringen every 15th day of the month", "m:1:15", 2026, 11, 15),
+            ("Müll rausbringen every 2nd day", "d:2", 2026, 10, 19),
+            ("Müll rausbringen jeden 2. Tag", "d:2", 2026, 10, 19),
+            ("Müll rausbringen every 10th day", "d:10", 2026, 10, 19),
+            ("Müll rausbringen jede 2. Woche am Donnerstag", "w:2:4", 2026, 10, 22),
+            ("Müll rausbringen every 3rd month", "m:3", 2026, 10, 19),
+            ("Müll rausbringen every jan 27", "y:1", 2027, 1, 27),
+            ("Müll rausbringen every 27 january", "y:1", 2027, 1, 27),
+            ("Müll rausbringen every 27th of january", "y:1", 2027, 1, 27),
+            ("Müll rausbringen every october 19th", "y:1", 2026, 10, 19),
+            ("Müll rausbringen jeden 27. Januar", "y:1", 2027, 1, 27),
+            ("Müll rausbringen jeden 24.12.", "y:1", 2026, 12, 24),
+            ("Müll rausbringen jeden 29. Februar", "y:1", 2028, 2, 29),
+            ("Müll rausbringen jeden 27. Januar ab 1.3.2027", "y:1", 2028, 1, 27),
+            ("Müll rausbringen every last day", "m:1:L", 2026, 10, 31),
+            ("Müll rausbringen jeden letzten Tag", "m:1:L", 2026, 10, 31),
+            ("Müll rausbringen every quarter", "m:3", 2026, 10, 19),
+            ("Müll rausbringen jedes Quartal am 1.", "m:3:1", 2026, 11, 1),
+            ("Müll rausbringen every weekend", "w:1:6", 2026, 10, 24),
+            ("Müll rausbringen jedes Wochenende", "w:1:6", 2026, 10, 24),
+            ("Müll rausbringen every other weekend", "w:2:6", 2026, 10, 24),
+            ("Müll rausbringen jedes zweite Wochenende", "w:2:6", 2026, 10, 24),
+            ("Müll rausbringen every! day", "d:1;c", 2026, 10, 19),
+            ("Müll rausbringen every! month", "m:1;c", 2026, 10, 19),
+            ("Müll rausbringen every! weekday", "wd;c", 2026, 10, 19),
+            ("Müll rausbringen jede! Woche", "w:1;c", 2026, 10, 19),
         ]
         for (text, rule, y, m, day) in cases {
             let r = p(text)
@@ -213,6 +256,17 @@ final class QuickAddParserTests: XCTestCase {
         XCTAssertEqual(r.dueTime, LocalTime(9, 0))
         XCTAssertEqual(r.title, "Filter wechseln")
         XCTAssertEqual(r.tokens.filter { $0.kind == .recurrence }.count, 3)
+    }
+
+    func testNoRepeatInsteadOfAWrongOne() {
+        // there is no rule for a fifth weekday
+        for text in ["Report every 5th friday", "Party every last day of school", "Trinken every quarter of an hour", "Bericht every 31 february"] {
+            XCTAssertNil(p(text).recurrence, text)
+        }
+
+        // a day of the month before a word that is no weekday
+        XCTAssertEqual(p("every 1st do the dishes").recurrence, "m:1:1")
+        XCTAssertEqual(p("jeden 3. Fr. Müller anrufen").title, "Fr. Müller anrufen")
     }
 
     func testRecurrenceWithATimeThatHasPassedStartsTomorrow() {
